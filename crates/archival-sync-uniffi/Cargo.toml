@@ -1,0 +1,31 @@
+[package]
+name = "archival-sync-uniffi"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The Archival Sync app for native UIs, through UniFFI"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# The hosted service in place of a bucket.
+cloud = ["archival-sync-app/cloud"]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+archival-sync-app = { version = "0.1.0", path = "../archival-sync-app", features = ["folder", "uniffi"] }
+archival-sync-badges = { version = "0.1.0", path = "../archival-sync-badges", features = ["server"] }
+async-trait = "0.1.92"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "time"] }
+uniffi = "0.31"
+
+[dev-dependencies]
+archival-sync-client = { path = "../archival-sync-client" }
+tempfile = "3.27.0"

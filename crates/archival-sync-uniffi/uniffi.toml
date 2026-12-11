@@ -1,0 +1,7 @@
+[bindings.csharp]
+namespace = "ArchivalSync.Native"
+access_modifier = "public"
+
+[bindings.csharp.external_packages]
+archival_sync = "ArchivalSync.Model.History"
+archival_sync_app = "ArchivalSync.Model"

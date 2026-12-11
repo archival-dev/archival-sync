@@ -8,6 +8,8 @@ repository.workspace = true
 [features]
 # TypeScript definitions of the `ui` values.
 typescript = ["dep:typescript-type-def"]
+# UniFFI definitions of the `ui` values.
+uniffi = ["dep:uniffi"]
 
 [dependencies]
 async-trait = "0.1"
@@ -20,6 +22,7 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 typescript-type-def = { version = "0.5.13", optional = true }
+uniffi = { version = "0.31", optional = true }
 
 [dev-dependencies]
 futures = { version = "0.3", features = ["executor"] }

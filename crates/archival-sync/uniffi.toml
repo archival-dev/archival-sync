@@ -1,0 +1,4 @@
+[bindings.csharp]
+namespace = "ArchivalSync.Model.History"
+access_modifier = "public"
+cdylib_name = "archival_sync_uniffi"

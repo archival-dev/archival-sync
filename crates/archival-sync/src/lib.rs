@@ -23,6 +23,9 @@ pub use tree::Entry;
 
 use std::{future::Future, pin::Pin};
 
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[cfg(target_arch = "wasm32")]

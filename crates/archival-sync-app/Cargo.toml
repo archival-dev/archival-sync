@@ -17,6 +17,8 @@ cloud = ["dep:archival-sync-hosted", "dep:getrandom", "dep:serde_json", "archiva
 wasm = ["dep:js-sys", "dep:serde-wasm-bindgen", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 # TypeScript definitions of the state and events.
 typescript = ["dep:typescript-type-def", "archival-sync/typescript"]
+# UniFFI definitions of the state and events.
+uniffi = ["dep:uniffi", "archival-sync/uniffi"]
 
 [dependencies]
 archival-sync = { version = "0.1.0", path = "../archival-sync" }
@@ -31,6 +33,7 @@ serde-wasm-bindgen = { version = "0.6.5", optional = true }
 serde_json = { version = "1", optional = true }
 tokio = { version = "1.54.1", features = ["rt", "time"], optional = true }
 typescript-type-def = { version = "0.5.13", optional = true }
+uniffi = { version = "0.31", optional = true }
 wasm-bindgen = { version = "0.2.130", optional = true }
 wasm-bindgen-futures = { version = "0.4.80", optional = true }
 web-time = "1.1.0"

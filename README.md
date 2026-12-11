@@ -76,6 +76,8 @@ our web interface and apps.
   draws the state and sends events.
 - `crates/archival-sync-badges` — how a file manager's extension asks the running
   app for the status of paths, and the app's end of it.
+- `crates/archival-sync-uniffi` — the app for the SwiftUI and WinUI hosts,
+  through UniFFI.
 - `apps/ui` — the UI, as views of the app's state.
 - `apps/desktop` — the host that runs the app in a tray icon and a window that
   shows the UI.
@@ -102,6 +104,8 @@ both:
 - `wasm` — the bindings a browser page drives the app through.
 - `typescript` — `npm run gen-types` in `apps/ui` writes `State` and `Event` to
   `src/brain.d.ts`.
+- `uniffi` — `State`, `Event` and what they hold as UniFFI types, which
+  `crates/archival-sync-uniffi` exports to the Swift and C# apps.
 
 `cargo run -p archival-sync-app --example headless --features folder --
 <folder>` runs the app with no window: events arrive as JSON lines on stdin and

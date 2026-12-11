@@ -28,6 +28,9 @@ pub use event::{At, Bucket, Event};
 pub use host::{Answer, Host, Key, Save};
 pub use state::*;
 
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
 use source::Source;
 use std::{
     fmt::Display,

@@ -1,0 +1,11 @@
+[bindings.csharp]
+namespace = "ArchivalSync.Model"
+access_modifier = "public"
+cdylib_name = "archival_sync_uniffi"
+
+[bindings.csharp.external_packages]
+archival_sync = "ArchivalSync.Model.History"
+
+# A C# member cannot have the name of its type. The key is the module `Bucket` is declared in.
+[bindings.csharp.rename."archival_sync_app::event"]
+"Bucket.bucket" = "bucket_name"
