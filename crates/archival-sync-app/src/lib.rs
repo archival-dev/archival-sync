@@ -77,6 +77,9 @@ pub struct App<H: Host> {
     this: Weak<Self>,
     #[cfg(feature = "folder")]
     folders: Mutex<Vec<folder::Kept>>,
+    /// Counts setups begun and cancelled; a setup stops once this no longer holds its number.
+    #[cfg(feature = "folder")]
+    setup: std::sync::atomic::AtomicU64,
 }
 
 impl<H: Host> App<H> {
@@ -88,6 +91,8 @@ impl<H: Host> App<H> {
             this: this.clone(),
             #[cfg(feature = "folder")]
             folders: Mutex::default(),
+            #[cfg(feature = "folder")]
+            setup: Default::default(),
         })
     }
 
@@ -132,6 +137,7 @@ impl<H: Host> App<H> {
             | Event::OpenFolder
             | Event::ConnectBucket { .. }
             | Event::JoinNetwork { .. }
+            | Event::CancelSetup
             | Event::ShowFolder { .. }
             | Event::ShowPath { .. }
             | Event::RemoveFolder { .. }

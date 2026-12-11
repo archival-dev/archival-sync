@@ -225,6 +225,32 @@ same badge pipe, so the two cannot run at once. Its words are
 `apps/ui/copy/en.json`, embedded in `ArchivalSync.Core`: XAML uses
 `{copy:T Key=…}` and code `Copy.T(key, …)`, and a test fails on any key the app
 names that the file lacks.
+## Linux app
+
+`apps/linux` is the app for Linux: GTK 4 and libadwaita widgets that draw each
+state of `archival-sync-app` and send it events. It needs GTK 4.14 and
+libadwaita 1.5 or later.
+
+```bash
+cargo run -p archival-sync-linux                    # add --features cloud for the hosted service
+cargo deb -p archival-sync-linux                    # a .deb, with cargo-deb
+flatpak-builder --user --install build apps/linux/flatpak/dev.archival.sync.yml
+```
+
+It shows a status icon where the desktop has a StatusNotifierItem host (KDE
+Plasma, XFCE, and GNOME with the AppIndicator extension) and then starts without
+a window once a folder is set up. Elsewhere it opens its window when launched,
+keeps syncing after the window is closed, and opens the window again when
+launched again. Settings is its own window, opened from the window's menu. The
+Flatpak has access to the home folder, because a folder is watched in place.
+
+`apps/linux/Dockerfile` builds an image with the minimum GTK and libadwaita and
+a virtual display, for building and running the app from another system:
+
+```bash
+docker build -t archival-sync-linux-dev apps/linux
+docker run --rm -v "$PWD":/src archival-sync-linux-dev cargo build -p archival-sync-linux
+```
 
 ## File manager badges
 

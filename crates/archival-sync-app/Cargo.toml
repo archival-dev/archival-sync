@@ -62,3 +62,7 @@ required-features = ["folder"]
 # `getrandom` is used with `cloud` only where `folder` is off, which a feature cannot say.
 [lints.cargo]
 unused_dependencies = "allow"
+
+[[test]]
+name = "enrollment"
+required-features = ["folder", "cloud"]

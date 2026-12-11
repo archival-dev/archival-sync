@@ -50,6 +50,8 @@ pub enum Event {
     JoinNetwork {
         machine: String,
     },
+    /// Stop waiting for a member to approve this machine.
+    CancelSetup,
     /// Show the activity of another folder this machine keeps synced.
     ShowFolder {
         path: String,

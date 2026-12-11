@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Archival Sync
+Comment=Keep folders of large files in sync between computers.
+Exec=archival-sync
+Icon=dev.archival.sync
+Terminal=false
+Categories=Utility;FileTools;
+StartupNotify=true

@@ -1,0 +1,39 @@
+[package]
+name = "archival-sync-linux"
+version = "0.1.0"
+description = "Keep folders of large files in sync between computers."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "archival-sync"
+path = "src/main.rs"
+
+[features]
+cloud = ["archival-sync-app/cloud"]
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../../crates/archival-sync" }
+archival-sync-app = { version = "0.1.0", path = "../../crates/archival-sync-app", features = ["folder"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+async-channel = "2.5"
+async-trait = "0.1.92"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+ksni = "0.3"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time"] }
+
+[package.metadata.deb]
+name = "archival-sync"
+maintainer = "Archival <hello@archival.dev>"
+section = "utils"
+depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), librsvg2-common"
+assets = [
+    ["target/release/archival-sync", "usr/bin/", "755"],
+    ["data/dev.archival.sync.desktop", "usr/share/applications/", "644"],
+    ["data/icons/hicolor/**/*", "usr/share/icons/hicolor/", "644"],
+]

@@ -1,6 +1,7 @@
 {
   "app.title": "Archival Sync",
   "app.name": "Archival Sync",
+  "app.summary": "Keep folders of large files in sync between computers.",
   "nav.activity": "Activity",
   "nav.browser": "Files",
   "nav.graph": "History",

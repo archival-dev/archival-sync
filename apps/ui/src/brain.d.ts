@@ -562,7 +562,11 @@ export type Event = ({
     "JoinNetwork": {
         "machine": string;
     };
-} | {
+} | 
+/**
+ * Stop waiting for a member to approve this machine.
+ */
+"CancelSetup" | {
 
     /**
      * Show the activity of another folder this machine keeps synced.

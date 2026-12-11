@@ -16,7 +16,7 @@ use archival_sync_client::{
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{atomic::Ordering, Arc},
 };
 
 #[cfg(feature = "cloud")]
@@ -202,6 +202,10 @@ impl<H: Host> App<H> {
             }
             #[cfg(feature = "cloud")]
             Event::JoinNetwork { machine } => self.set_up(Join::Hosted { machine }).await,
+            Event::CancelSetup => {
+                self.setup.fetch_add(1, Ordering::SeqCst);
+                self.folder(|folder| folder.setting_up = false);
+            }
             Event::DismissReplaced { path } => {
                 let shown = self.state().folder.and_then(|folder| folder.path);
                 let Some(shown) = shown else {
@@ -545,6 +549,7 @@ impl<H: Host> App<H> {
             self.fail(NoticeKind::FolderOverlaps, other.display());
             return;
         }
+        let setup = self.setup.fetch_add(1, Ordering::SeqCst) + 1;
         self.folder(|folder| folder.setting_up = true);
         let root = Path::new(&chosen);
         let joined: Answer<()> = async {
@@ -556,7 +561,11 @@ impl<H: Host> App<H> {
                     bucket,
                 } => connect_bucket(root, machine, user, *bucket).await?,
                 #[cfg(feature = "cloud")]
-                Join::Hosted { machine } => self.enroll(root, &machine).await?,
+                Join::Hosted { machine } => {
+                    if !self.enroll(root, &machine, setup).await? {
+                        return Ok(());
+                    }
+                }
             }
             self.keep(root)?;
             self.update(|state| {
@@ -568,6 +577,9 @@ impl<H: Host> App<H> {
             self.show_folder(root).await
         }
         .await;
+        if self.setup.load(Ordering::SeqCst) != setup {
+            return;
+        }
         if let Err(error) = joined {
             self.fail(NoticeKind::SetupFailed, error);
         }
@@ -597,14 +609,18 @@ impl<H: Host> App<H> {
     }
 
     /// Opens the browser for a member to approve this machine as `name`, then joins `root` to the
-    /// network they approve it into.
+    /// network they approve it into. `false` where the setup was cancelled first.
     #[cfg(feature = "cloud")]
-    async fn enroll(&self, root: &Path, name: &str) -> Answer<()> {
+    async fn enroll(&self, root: &Path, name: &str, setup: u64) -> Answer<bool> {
         use archival_sync_hosted::{Enrollment, Kind};
         let enrollment = Enrollment::begin(&self.host.service(), Kind::Machine, name);
         self.host.open_url(&enrollment.url);
         let enrolled = loop {
-            match enrollment.poll().await.map_err(text)? {
+            let polled = enrollment.poll().await;
+            if self.setup.load(Ordering::SeqCst) != setup {
+                return Ok(false);
+            }
+            match polled.map_err(text)? {
                 Some(enrolled) => break enrolled,
                 None => tokio::time::sleep(ENROLLMENT_POLL).await,
             }
@@ -615,7 +631,8 @@ impl<H: Host> App<H> {
         };
         init(root, &identity).map_err(text)?;
         set_remote(root, &enrollment.location(&enrolled)).map_err(text)?;
-        set_device_token(root, &enrolled.token).map_err(text)
+        set_device_token(root, &enrolled.token).map_err(text)?;
+        Ok(true)
     }
 }
 

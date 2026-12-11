@@ -1,0 +1,11 @@
+.graph-rows > row {
+  padding: 0;
+}
+
+.graph-row.band {
+  background: alpha(currentColor, 0.04);
+}
+
+.replaced {
+  background: alpha(@warning_bg_color, 0.18);
+}
