@@ -1,0 +1,32 @@
+[package]
+name = "archival-sync-desktop"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "archival_sync_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Setup joins a network on the hosted service in place of connecting a bucket.
+cloud = ["archival-sync-app/cloud"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+archival-sync-app = { version = "0.1.0", path = "../../../crates/archival-sync-app", features = ["folder"] }
+archival-sync-badges = { version = "0.1.0", path = "../../../crates/archival-sync-badges", features = ["server"] }
+async-trait = "0.1.92"
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSString", "NSURL"] }
+plist = "1"

@@ -1,0 +1,146 @@
+use archival_sync_client::{
+    folder::{Folder, Watched},
+    init, set_remote, set_s3_access, Client, Credentials, Error, Identity, LocalCredentials,
+    Options, Remote, Result, S3Access,
+};
+use std::{env, fs, path::Path, sync::Arc, time::Duration};
+
+struct NoCredentials;
+
+impl Credentials for NoCredentials {
+    fn s3(&self) -> Result<S3Access> {
+        Err(Error::Invalid("no credentials".into()))
+    }
+}
+
+fn member(root: &Path, remote: &Path, machine: &str) {
+    init(
+        root,
+        &Identity {
+            machine: machine.into(),
+            user: machine.into(),
+        },
+    )
+    .unwrap();
+    set_remote(root, remote.to_str().unwrap()).unwrap();
+}
+
+async fn eventually<T>(mut check: impl AsyncFnMut() -> Option<T>) -> T {
+    for _ in 0..100 {
+        if let Some(found) = check().await {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    panic!("did not happen in time");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_watched_folder_syncs_edits_and_shows_the_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, studio, laptop) = (
+        dir.path().join("remote"),
+        dir.path().join("studio"),
+        dir.path().join("laptop"),
+    );
+    for root in [&studio, &laptop] {
+        fs::create_dir_all(root).unwrap();
+    }
+    member(&studio, &remote, "studio");
+    member(&laptop, &remote, "laptop");
+
+    let folder = Arc::new(Folder::open(&studio, &NoCredentials).unwrap());
+    let watching = folder.clone();
+    let watch = tokio::spawn(async move {
+        watching
+            .watch(|watched| assert!(!matches!(watched, Watched::Synced(Err(_)))))
+            .await
+    });
+
+    fs::write(studio.join("mix.bin"), vec![7u8; 200_000]).unwrap();
+    let other = Client::open(
+        &laptop,
+        Remote::open(remote.to_str().unwrap(), &NoCredentials).unwrap(),
+        Options::default(),
+    )
+    .unwrap();
+    eventually(async || {
+        other.sync().await.unwrap();
+        fs::read(laptop.join("mix.bin"))
+            .ok()
+            .filter(|bytes| bytes.len() == 200_000)
+    })
+    .await;
+
+    fs::write(laptop.join("mix.bin"), vec![8u8; 200_000]).unwrap();
+    let graph = eventually(async || {
+        other.sync().await.unwrap();
+        Some(folder.graph("mix.bin").await.unwrap()).filter(|graph| graph.nodes.len() == 2)
+    })
+    .await;
+
+    assert_eq!(folder.activity(10).await.unwrap().len(), 2);
+    assert_eq!(
+        folder.list(None, "").await.unwrap().entries[0].name,
+        "mix.bin"
+    );
+    let first = graph
+        .nodes
+        .iter()
+        .find(|node| node.machine == "studio")
+        .unwrap();
+    let rev = archival_sync::Hash::from_hex(&first.id).unwrap();
+    assert_eq!(folder.read("mix.bin", rev, 0..4).await.unwrap(), [7u8; 4]);
+
+    folder.check_out("mix.bin", rev).await.unwrap();
+    assert_eq!(fs::read(studio.join("mix.bin")).unwrap()[0], 7);
+    assert_eq!(folder.pins().unwrap().get("mix.bin"), Some(&rev));
+    folder.return_to_main("mix.bin").await.unwrap();
+    assert_eq!(fs::read(studio.join("mix.bin")).unwrap()[0], 8);
+    assert!(folder.pins().unwrap().is_empty());
+
+    watch.abort();
+}
+
+/// Needs `ARCHIVAL_SYNC_S3_ENDPOINT`, `ARCHIVAL_SYNC_S3_ACCESS_KEY` and
+/// `ARCHIVAL_SYNC_S3_SECRET_KEY`; without them it passes without running.
+#[tokio::test(flavor = "multi_thread")]
+async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
+    let (Ok(endpoint), Ok(access_key_id), Ok(secret_access_key)) = (
+        env::var("ARCHIVAL_SYNC_S3_ENDPOINT"),
+        env::var("ARCHIVAL_SYNC_S3_ACCESS_KEY"),
+        env::var("ARCHIVAL_SYNC_S3_SECRET_KEY"),
+    ) else {
+        return;
+    };
+    let access = S3Access {
+        endpoint: Some(endpoint),
+        region: env::var("ARCHIVAL_SYNC_S3_REGION").unwrap_or_else(|_| "us-east-1".into()),
+        access_key_id,
+        secret_access_key,
+        session_token: None,
+    };
+    let bucket =
+        env::var("ARCHIVAL_SYNC_S3_BUCKET").unwrap_or_else(|_| "archival-sync-test".into());
+    let location = format!("s3://{bucket}/test-{}", ulid::Ulid::generate());
+
+    let dir = tempfile::tempdir().unwrap();
+    let (studio, laptop) = (dir.path().join("studio"), dir.path().join("laptop"));
+    for (root, machine) in [(&studio, "studio"), (&laptop, "laptop")] {
+        fs::create_dir_all(root).unwrap();
+        member(root, Path::new(&location), machine);
+        set_s3_access(root, &access).unwrap();
+    }
+    let open = |root: &Path| Folder::open(root, &LocalCredentials(root)).unwrap();
+    let (studio_folder, laptop_folder) = (open(&studio), open(&laptop));
+
+    fs::write(studio.join("mix.bin"), vec![7u8; 200_000]).unwrap();
+    eventually(async || {
+        studio_folder.sync().await.unwrap();
+        laptop_folder.sync().await.unwrap();
+        fs::read(laptop.join("mix.bin"))
+            .ok()
+            .filter(|bytes| bytes.len() == 200_000)
+    })
+    .await;
+}

@@ -1,0 +1,44 @@
+.setup {
+  display: grid;
+  gap: var(--space-l);
+  max-width: 34rem;
+  padding-top: var(--space-xxxl);
+}
+
+.setup h1,
+.setup > p {
+  margin-bottom: 0;
+  text-align: center;
+}
+
+.setup > p {
+  margin-bottom: var(--space-l);
+  color: var(--text-2);
+}
+
+.setup section p {
+  font: var(--type-footnote);
+  color: var(--text-2);
+}
+
+.setup-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s) var(--space-l);
+}
+
+.setup-folder code {
+  flex: 1;
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.setup form {
+  display: grid;
+  gap: var(--space-m);
+}
+
+.setup form button {
+  margin-top: var(--space-s);
+}

@@ -1,0 +1,27 @@
+[package]
+name = "archival-sync"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# TypeScript definitions of the `ui` values.
+typescript = ["dep:typescript-type-def"]
+
+[dependencies]
+async-trait = "0.1"
+blake3 = "1"
+bytes = "1"
+# Chunk boundaries are part of the storage format.
+fastcdc = "=3.2.1"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+typescript-type-def = { version = "0.5.13", optional = true }
+
+[dev-dependencies]
+futures = { version = "0.3", features = ["executor"] }
+proptest = "1"
+serde_json = "1.0.157"

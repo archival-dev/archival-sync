@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Archival Sync app icon</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#3fb6a0"/><stop offset="0.55" stop-color="#7a5fd0"/><stop offset="1" stop-color="#9a4fd6"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="4"/>
+  <g transform="translate(294 290) scale(3.4)">
+  <mask id="o" maskUnits="userSpaceOnUse" x="-10" y="-10" width="148" height="148"><rect x="-10" y="-10" width="148" height="148" fill="#fff"/><path d="M22.05 61.91L48.01 44.24L47.36 56.72L77.32 58.29L77.97 45.81L101.95 66.09L75.99 83.76L76.64 71.28L46.68 69.71L46.03 82.19Z" fill="#000" stroke="#000" stroke-width="4.2" stroke-linejoin="round"/></mask>
+  <path d="M20.005 9.63L83.294 6.958L85.805 1.981L128 0L126.258 128L40.777 120.755L0 112.871Z" fill="rgba(255,255,255,0.14)" stroke="#fff" stroke-width="4.2" stroke-linejoin="round"/>
+  <path d="M85.805 1.981L28.304 115.831" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" mask="url(#o)"/>
+  <path d="M0 112.871L28.304 115.831L124.693 126.007L128 0" fill="none" stroke="#fff" stroke-width="2.52" stroke-linejoin="round" mask="url(#o)"/>
+  <path d="M22.05 61.91L48.01 44.24L47.36 56.72L77.32 58.29L77.97 45.81L101.95 66.09L75.99 83.76L76.64 71.28L46.68 69.71L46.03 82.19Z" fill="none" stroke="#fff" stroke-width="4.2" stroke-linejoin="round"/>
+  </g>
+</svg>

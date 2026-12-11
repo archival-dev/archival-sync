@@ -1,0 +1,13 @@
+{
+  "name": "archival-sync-desktop",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "dev:cloud": "tauri dev --features cloud",
+    "build:cloud": "tauri build --features cloud"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

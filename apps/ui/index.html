@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title></title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="style/global.css" />
+    <link rel="stylesheet" href="style/setup.css" />
+    <link rel="stylesheet" href="style/settings.css" />
+    <link rel="stylesheet" href="style/activity.css" />
+    <link rel="stylesheet" href="style/browser.css" />
+    <link rel="stylesheet" href="style/graph.css" />
+    <link rel="stylesheet" href="style/revision.css" />
+  </head>
+  <body>
+    <header id="nav" class="nav hidden">
+      <span class="nav-name" data-copy="app.name"></span>
+      <span id="nav-network" class="nav-network"></span>
+      <nav class="nav-links">
+        <a data-screen="activity" href="#/activity" data-copy="nav.activity"></a>
+        <a data-screen="browser" href="#/browse/main/" data-copy="nav.browser"></a>
+        <a data-screen="graph" href="#/graph/" data-copy="nav.graph"></a>
+        <a id="nav-settings" data-screen="settings" href="#/settings" class="hidden" data-copy="nav.settings"></a>
+      </nav>
+      <progress id="nav-progress" class="nav-progress hidden"></progress>
+      <code id="nav-main" class="nav-main"></code>
+      <span id="nav-synced" class="nav-synced hidden"></span>
+      <button id="nav-sync" type="button" class="hidden" data-copy="nav.sync-now"></button>
+      <button id="nav-refresh" type="button" data-copy="nav.refresh"></button>
+      <button id="nav-disconnect" type="button" data-copy="nav.disconnect"></button>
+    </header>
+
+    <div id="notice" class="notice hidden" role="alert">
+      <span id="notice-text"></span>
+      <code id="notice-detail" class="notice-detail"></code>
+      <button id="notice-dismiss" type="button" data-copy="notice.dismiss"></button>
+    </div>
+
+    <div id="replaced" class="hidden">
+      <ul id="replaced-list" class="replaced">
+        <li data-template="replaced-item">
+          <span class="replaced-text"></span>
+          <a class="replaced-open" data-copy="replaced.open"></a>
+          <button type="button" class="replaced-dismiss" data-copy="replaced.dismiss"></button>
+        </li>
+      </ul>
+    </div>
+
+    <div id="confirm" class="confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-question">
+      <div class="confirm-box">
+        <p id="confirm-question"></p>
+        <label id="confirm-typed" class="hidden"><span id="confirm-typed-label"></span><input id="confirm-typed-input" autocomplete="off" /></label>
+        <div class="confirm-actions">
+          <button id="confirm-cancel" type="button" data-copy="confirm.cancel"></button>
+          <button id="confirm-ok" type="button" class="danger" data-copy="confirm.ok"></button>
+        </div>
+      </div>
+    </div>
+
+    <main id="setup" class="screen setup hidden">
+      <h1 data-copy="setup.title"></h1>
+      <p data-copy="setup.intro"></p>
+      <a id="setup-folders" href="#/settings" class="hidden" data-copy="setup.folders"></a>
+      <section class="card">
+        <h2 data-copy="setup.folder.title"></h2>
+        <div class="setup-folder">
+          <code id="setup-folder"></code>
+          <button id="setup-choose" type="button" data-copy="setup.folder.choose"></button>
+        </div>
+      </section>
+      <section id="setup-bucket" class="card">
+        <h2 data-copy="setup.bucket.title"></h2>
+        <p data-copy="setup.bucket.intro"></p>
+        <form id="setup-bucket-form">
+          <label><span data-copy="connect.endpoint"></span><input name="endpoint" type="url" required autocomplete="off" /></label>
+          <label><span data-copy="connect.region"></span><input name="region" required autocomplete="off" /></label>
+          <label><span data-copy="connect.bucket"></span><input name="bucket" required autocomplete="off" /></label>
+          <label><span data-copy="connect.prefix"></span><input name="prefix" autocomplete="off" /></label>
+          <label><span data-copy="connect.access-key-id"></span><input name="accessKeyId" required autocomplete="off" /></label>
+          <label><span data-copy="connect.secret-access-key"></span><input name="secretAccessKey" type="password" required autocomplete="off" /></label>
+          <label><span data-copy="setup.name.label"></span><input name="machine" required /></label>
+          <label><span data-copy="setup.user.label"></span><input name="user" required /></label>
+          <button id="setup-bucket-submit" type="submit" class="primary"></button>
+        </form>
+      </section>
+      <section id="setup-join" class="card hidden">
+        <h2 data-copy="setup.join.title"></h2>
+        <p data-copy="setup.join.intro"></p>
+        <form id="setup-join-form">
+          <label><span data-copy="setup.name.label"></span><input name="machine" required /></label>
+          <button id="setup-join-submit" type="submit" class="primary"></button>
+        </form>
+      </section>
+      <section class="card">
+        <h2 data-copy="setup.open.title"></h2>
+        <p data-copy="setup.open.intro"></p>
+        <button id="setup-open" type="button" data-copy="setup.open"></button>
+      </section>
+    </main>
+
+    <main id="settings" class="screen settings hidden">
+      <h1 data-copy="settings.title"></h1>
+      <section class="card">
+        <h2 data-copy="settings.folders.title"></h2>
+        <p id="settings-folders-empty" class="empty hidden" data-copy="settings.folders.empty"></p>
+        <ul id="settings-folders" class="settings-folders">
+          <li data-template="synced-folder">
+            <code class="folder-path"></code>
+            <span class="folder-status"></span>
+            <span class="folder-replaced"></span>
+            <span class="badge folder-shown" data-copy="settings.folders.shown"></span>
+            <button type="button" class="folder-show" data-copy="settings.folders.show"></button>
+            <button type="button" class="folder-remove danger" data-copy="settings.folders.remove"></button>
+          </li>
+        </ul>
+        <a href="#/setup" data-copy="settings.folders.add"></a>
+      </section>
+      <section id="settings-plan" class="card settings-plan hidden">
+        <h2 data-copy="settings.plan.title"></h2>
+        <p id="settings-plan-name" class="settings-plan-name"></p>
+        <p id="settings-plan-usage"></p>
+        <p id="settings-plan-bill" class="hidden"></p>
+        <p id="settings-plan-standing" class="settings-plan-standing hidden"></p>
+      </section>
+      <section id="settings-badges" class="card hidden">
+        <h2 data-copy="settings.badges.title"></h2>
+        <p data-copy="settings.badges.intro"></p>
+        <div class="badges-example" aria-hidden="true">
+          <img src="favicon.svg" alt="" />
+          <span data-copy="app.name"></span>
+          <span class="badges-example-switch"></span>
+        </div>
+        <button id="settings-badges-open" type="button" data-copy="settings.badges.open"></button>
+      </section>
+    </main>
+
+    <main id="activity" class="screen activity hidden">
+      <h1 data-copy="activity.title"></h1>
+      <p id="activity-empty" class="empty hidden" data-copy="activity.empty"></p>
+      <ol id="activity-sessions" class="sessions">
+        <li data-template="session" class="session">
+          <header class="session-head">
+            <span class="session-machine"></span>
+            <span class="session-user"></span>
+            <time class="session-time"></time>
+            <span class="session-count"></span>
+            <span class="session-added"></span>
+          </header>
+          <ol class="session-changes"></ol>
+        </li>
+        <li data-template="change" class="change">
+          <a class="change-path"></a>
+          <span class="change-kind"></span>
+          <span class="change-size"></span>
+          <span class="change-added"></span>
+          <time class="change-time"></time>
+        </li>
+      </ol>
+    </main>
+
+    <main id="browser" class="screen browser hidden">
+      <h1 data-copy="browser.title"></h1>
+      <div class="browser-bar">
+        <nav id="browser-crumbs" class="crumbs">
+          <a data-template="crumb"></a>
+        </nav>
+        <span id="browser-at-main" class="browser-at" data-copy="browser.at-main"></span>
+        <span id="browser-at-commit" class="browser-at hidden"></span>
+        <a id="browser-back" class="hidden" data-copy="browser.back-to-main"></a>
+        <a id="browser-history" data-copy="browser.history"></a>
+      </div>
+      <p id="browser-empty" class="empty hidden" data-copy="browser.empty"></p>
+      <ul id="browser-entries" class="entries">
+        <li data-template="entry" class="entry">
+          <a class="entry-name"></a>
+          <span class="entry-size"></span>
+          <button class="entry-download" type="button" data-copy="browser.download"></button>
+        </li>
+      </ul>
+    </main>
+
+    <main id="graph" class="screen graph hidden">
+      <div class="graph-main">
+        <h1 data-copy="graph.title"></h1>
+        <div class="graph-bar">
+          <nav id="graph-crumbs" class="crumbs">
+            <a data-template="crumb"></a>
+          </nav>
+          <a id="graph-browse" data-copy="graph.browse"></a>
+        </div>
+        <ul id="graph-lanes" class="lanes">
+          <li data-template="lane" class="lane"><span class="lane-dot"></span><span class="lane-name"></span></li>
+        </ul>
+        <p id="graph-empty" class="empty hidden" data-copy="graph.empty"></p>
+        <div id="graph-canvas" class="graph-canvas">
+          <div id="graph-lines" class="graph-lines"></div>
+          <ol id="graph-rows" class="graph-rows">
+            <li data-template="row" class="graph-row">
+              <a class="row-link">
+                <time class="row-time"></time>
+                <span class="row-machine"></span>
+                <span class="row-user"></span>
+                <span class="row-kind"></span>
+                <span class="row-detail"></span>
+                <span class="badge row-head" data-copy="graph.badge.head"></span>
+                <span class="badge row-unmerged" data-copy="graph.badge.unmerged"></span>
+                <span class="badge row-detached" data-copy="graph.badge.detached"></span>
+                <span class="badge row-checked-out" data-copy="graph.badge.checked-out"></span>
+              </a>
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      <aside id="revision" class="revision hidden">
+        <header class="revision-head">
+          <h2 data-copy="revision.title"></h2>
+          <a id="revision-close" data-copy="revision.close"></a>
+        </header>
+        <dl class="revision-facts">
+          <dt data-copy="revision.path"></dt>
+          <dd id="revision-path"></dd>
+          <dt data-copy="revision.id"></dt>
+          <dd><code id="revision-id"></code></dd>
+          <dt data-copy="revision.time"></dt>
+          <dd><time id="revision-time"></time></dd>
+          <dt data-copy="revision.machine"></dt>
+          <dd id="revision-machine"></dd>
+          <dt data-copy="revision.user"></dt>
+          <dd id="revision-user"></dd>
+          <dt data-copy="revision.kind"></dt>
+          <dd id="revision-kind"></dd>
+          <dt data-copy="revision.size"></dt>
+          <dd id="revision-size"></dd>
+        </dl>
+        <div class="revision-actions">
+          <button id="revision-download" type="button" data-copy="revision.download"></button>
+          <a id="revision-browse" data-copy="revision.browse"></a>
+          <button id="revision-check-out" type="button" data-copy="revision.check-out"></button>
+          <button id="revision-return" type="button" data-copy="revision.return"></button>
+          <button id="revision-promote" type="button" data-copy="revision.promote"></button>
+          <button id="revision-reset" type="button" class="danger" data-copy="revision.reset"></button>
+          <button id="revision-reset-folder" type="button" class="danger" data-copy="revision.reset-folder"></button>
+        </div>
+      </aside>
+    </main>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

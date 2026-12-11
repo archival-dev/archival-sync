@@ -1,0 +1,605 @@
+//! The folders this machine keeps synced: setting one up, syncing each from then on, and
+//! removing one.
+
+use crate::{
+    host::Answer, platform, source::Source, text, App, Bucket, Confirmation, Connection, Event,
+    FileStatus, Folder, FolderSummary, Host, Key, NoticeKind, Replaced, Route, Synced,
+};
+use archival_sync::Store;
+#[cfg(feature = "cloud")]
+use archival_sync_client::set_device_token;
+use archival_sync_client::{
+    folder::{Folder as SyncedFolder, Watched},
+    init, set_remote, set_s3_access, Credentials, Identity, LocalCredentials, Remote, S3Access,
+    Status,
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+#[cfg(feature = "cloud")]
+const ENROLLMENT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+
+struct Given(S3Access);
+
+impl Credentials for Given {
+    fn s3(&self) -> archival_sync_client::Result<S3Access> {
+        Ok(self.0.clone())
+    }
+}
+
+/// A folder this machine keeps synced.
+pub(crate) struct Kept {
+    root: PathBuf,
+    /// `root` with its symlinks resolved.
+    real_root: PathBuf,
+    folder: Arc<SyncedFolder>,
+    identity: Identity,
+    watching: tokio::task::JoinHandle<()>,
+    /// The status of everything in the folder, keyed by `/`-separated path under `root`, with
+    /// the folder itself at the empty path.
+    statuses: BTreeMap<String, FileStatus>,
+}
+
+impl Kept {
+    fn key(&self, path: &Path) -> Option<String> {
+        let under = [&self.root, &self.real_root]
+            .into_iter()
+            .find_map(|root| path.strip_prefix(root).ok())?;
+        let names: Option<Vec<&str>> = under.iter().map(|name| name.to_str()).collect();
+        Some(names?.join("/"))
+    }
+}
+
+fn resolved(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn shown(path: &Path) -> String {
+    path.display().to_string()
+}
+
+/// Every file's status, and every folder's from what it holds, given whether the last sync
+/// failed.
+fn roll_up(files: BTreeMap<String, Status>, failed: bool) -> BTreeMap<String, FileStatus> {
+    let root = if failed {
+        FileStatus::Error
+    } else {
+        FileStatus::Synced
+    };
+    let mut paths = BTreeMap::from([(String::new(), root)]);
+    for (path, status) in files {
+        let status = match status {
+            Status::Synced => FileStatus::Synced,
+            Status::CheckedOut => FileStatus::CheckedOut,
+            Status::Waiting => FileStatus::Waiting,
+            Status::Syncing if failed => FileStatus::Error,
+            Status::Syncing => FileStatus::Syncing,
+        };
+        let folders = path.match_indices('/').map(|(end, _)| &path[..end]);
+        for folder in folders.chain([""]) {
+            let held = paths.entry(folder.to_string()).or_insert(status);
+            *held = status.max(*held);
+        }
+        paths.insert(path, status);
+    }
+    paths
+}
+
+fn replaced_shown(replaced: archival_sync_client::Replaced) -> Replaced {
+    use archival_sync::{ui::Kind, CommitKind};
+    Replaced {
+        path: replaced.path,
+        rev: replaced.rev.to_hex(),
+        user: replaced.user,
+        machine: replaced.machine,
+        kind: match replaced.kind {
+            CommitKind::Edit => Kind::Edit,
+            CommitKind::Merge => Kind::Merge,
+            CommitKind::Reset => Kind::Reset,
+            CommitKind::Promote => Kind::Promote,
+        },
+        time_ms: replaced.at_ms,
+    }
+}
+
+/// How the chosen folder becomes a member of a network.
+enum Join {
+    /// It already is one.
+    Already,
+    Bucket {
+        machine: String,
+        user: String,
+        bucket: Box<Bucket>,
+    },
+    #[cfg(feature = "cloud")]
+    Hosted { machine: String },
+}
+
+impl<H: Host> App<H> {
+    pub(crate) async fn start_folder(&self) {
+        self.update(|state| {
+            state.folder = Some(Folder {
+                cloud: cfg!(feature = "cloud"),
+                ..Folder::default()
+            })
+        });
+        let remembered = self.host.recall(Key::Folder).unwrap_or_default();
+        for path in remembered.lines().filter(|line| !line.trim().is_empty()) {
+            if let Err(error) = self.keep(Path::new(path.trim())) {
+                let failed = FolderSummary {
+                    path: path.trim().to_string(),
+                    synced: Synced {
+                        error: Some(error),
+                        ..Synced::default()
+                    },
+                    replaced: 0,
+                };
+                self.folder(|folder| folder.folders.push(failed));
+            }
+        }
+        self.remember_folders();
+        let first = self
+            .folders
+            .lock()
+            .unwrap()
+            .first()
+            .map(|kept| kept.root.clone());
+        if let Some(first) = first {
+            if let Err(error) = self.show_folder(&first).await {
+                self.folder(|folder| folder.synced.error = Some(error));
+            }
+        }
+    }
+
+    pub(crate) async fn folder_event(&self, event: Event) {
+        match event {
+            Event::ChooseFolder => {
+                if let Some(chosen) = self.host.choose_folder().await {
+                    self.folder(|folder| folder.chosen = Some(chosen));
+                }
+            }
+            Event::OpenFolder => self.set_up(Join::Already).await,
+            Event::ConnectBucket {
+                machine,
+                user,
+                bucket,
+            } => {
+                self.set_up(Join::Bucket {
+                    machine,
+                    user,
+                    bucket: Box::new(bucket),
+                })
+                .await
+            }
+            #[cfg(feature = "cloud")]
+            Event::JoinNetwork { machine } => self.set_up(Join::Hosted { machine }).await,
+            Event::DismissReplaced { path } => {
+                let shown = self.state().folder.and_then(|folder| folder.path);
+                let Some(shown) = shown else {
+                    return;
+                };
+                let root = Path::new(&shown);
+                let dismissed = match self.kept(root) {
+                    Some(folder) => folder.client().dismiss_replaced(&path).map_err(text),
+                    None => Ok(()),
+                };
+                if let Err(error) = dismissed {
+                    self.fail(NoticeKind::ActionFailed, error);
+                }
+                self.restatus_folder(root);
+            }
+            Event::ShowFolder { path } => {
+                self.update(|state| state.route = Route::Activity);
+                if let Err(error) = self.show_folder(Path::new(&path)).await {
+                    self.fail(NoticeKind::LoadFailed, error);
+                }
+            }
+            Event::RemoveFolder { path } => self.confirm(Confirmation::RemoveFolder { path }),
+            Event::SyncNow => {
+                let folders: Vec<Arc<SyncedFolder>> = {
+                    let kept = self.folders.lock().unwrap();
+                    kept.iter().map(|kept| kept.folder.clone()).collect()
+                };
+                for folder in folders {
+                    if let Err(error) = folder.sync().await {
+                        self.fail(NoticeKind::SyncFailed, error);
+                    }
+                }
+                self.refresh().await;
+            }
+            Event::Badges { on } => self.folder(|folder| folder.badges = Some(on)),
+            Event::OpenBadgeSettings => self.host.open_badge_settings(),
+            _ => {}
+        }
+    }
+
+    /// The status of a file or folder at an absolute path; `None` for a path that is not in a
+    /// synced folder or is not synced.
+    pub fn file_status(&self, path: &Path) -> Option<FileStatus> {
+        let folders = self.folders.lock().unwrap();
+        folders
+            .iter()
+            .find_map(|kept| kept.statuses.get(&kept.key(path)?).copied())
+    }
+
+    /// Works out every status in the folder shown again and tells the host which changed.
+    pub(crate) fn restatus(&self) {
+        let path = self.state().folder.and_then(|folder| folder.path);
+        if let Some(path) = path {
+            self.restatus_folder(Path::new(&path));
+        }
+    }
+
+    fn kept(&self, root: &Path) -> Option<Arc<SyncedFolder>> {
+        let folders = self.folders.lock().unwrap();
+        let kept = folders.iter().find(|kept| kept.root == root);
+        kept.map(|kept| kept.folder.clone())
+    }
+
+    /// Works out every status in the folder at `root` and what in it is replaced, and tells the
+    /// host which statuses changed.
+    fn restatus_folder(&self, root: &Path) {
+        let Some(folder) = self.kept(root) else {
+            return;
+        };
+        if let Ok(replaced) = folder.client().replaced() {
+            let replaced: Vec<Replaced> = replaced.into_iter().map(replaced_shown).collect();
+            let path = shown(root);
+            self.folder(|folder| {
+                if let Some(summary) = folder.folders.iter_mut().find(|f| f.path == path) {
+                    summary.replaced = replaced.len() as u32;
+                }
+                if folder.path.as_deref() == Some(&path) {
+                    folder.replaced = replaced;
+                }
+            });
+        }
+        let Ok(files) = folder.client().statuses() else {
+            return;
+        };
+        let summaries = self
+            .state()
+            .folder
+            .map(|folder| folder.folders)
+            .unwrap_or_default();
+        let failed = summaries
+            .iter()
+            .any(|summary| Path::new(&summary.path) == root && summary.synced.error.is_some());
+        let now = if failed && folder.client().remote().offline() {
+            BTreeMap::new()
+        } else {
+            roll_up(files, failed)
+        };
+        let mut changed = Vec::new();
+        {
+            let mut folders = self.folders.lock().unwrap();
+            let Some(kept) = folders.iter_mut().find(|kept| kept.root == root) else {
+                return;
+            };
+            for (path, status) in &now {
+                if kept.statuses.get(path) != Some(status) {
+                    changed.push((root.join(path), Some(*status)));
+                }
+            }
+            let gone = kept.statuses.keys().filter(|path| !now.contains_key(*path));
+            changed.extend(gone.map(|path| (root.join(path), None)));
+            kept.statuses = now;
+        }
+        if !changed.is_empty() {
+            self.host.statuses_changed(&changed);
+        }
+    }
+
+    fn folder(&self, change: impl FnOnce(&mut Folder)) {
+        self.update(|state| {
+            if let Some(folder) = &mut state.folder {
+                change(folder);
+            }
+        });
+    }
+
+    fn remember_folders(&self) {
+        let folders = self
+            .state()
+            .folder
+            .map(|folder| folder.folders)
+            .unwrap_or_default();
+        let paths: Vec<String> = folders.into_iter().map(|folder| folder.path).collect();
+        let kept = (!paths.is_empty()).then(|| paths.join("\n"));
+        self.host.remember(Key::Folder, kept.as_deref());
+    }
+
+    /// A synced folder that `path` is, is inside, or holds.
+    fn overlapping(&self, path: &Path) -> Option<PathBuf> {
+        let path = resolved(path);
+        let folders = self.folders.lock().unwrap();
+        let overlaps =
+            |kept: &&Kept| path.starts_with(&kept.real_root) || kept.real_root.starts_with(&path);
+        folders.iter().find(overlaps).map(|kept| kept.root.clone())
+    }
+
+    /// What a watched folder reports: a change in it, or how a sync of it went.
+    fn watched(&self, root: &Path, synced: Option<Option<String>>) {
+        if let Some(error) = synced {
+            let folder = self.kept(root);
+            let removed = error.is_some() && folder.is_some_and(|f| f.client().remote().removed());
+            if removed {
+                let folders = self.folders.lock().unwrap();
+                if let Some(kept) = folders.iter().find(|kept| kept.root == root) {
+                    kept.watching.abort();
+                }
+            }
+            let synced = Synced {
+                at_ms: Some(platform::now_ms()),
+                error,
+                removed,
+            };
+            let path = shown(root);
+            let mut is_shown = false;
+            self.folder(|folder| {
+                if let Some(summary) = folder.folders.iter_mut().find(|f| f.path == path) {
+                    summary.synced = synced.clone();
+                }
+                is_shown = folder.path.as_deref() == Some(&path);
+                if is_shown {
+                    folder.synced = synced;
+                }
+            });
+            if is_shown {
+                if let Some(app) = self.this.upgrade() {
+                    tokio::spawn(async move { app.refresh().await });
+                }
+            }
+        }
+        self.restatus_folder(root);
+    }
+
+    /// Opens the synced folder at `path` and keeps it syncing until it is removed.
+    fn keep(&self, path: &Path) -> Answer<()> {
+        let opened = Arc::new(SyncedFolder::open(path, &LocalCredentials(path)).map_err(text)?);
+        let identity = opened.client().identity().map_err(text)?;
+        let root = opened.client().root().to_path_buf();
+        let (app, watching, watched) = (self.this.clone(), opened.clone(), root.clone());
+        let report = move |synced: Option<Option<String>>| {
+            if let Some(app) = app.upgrade() {
+                app.watched(&watched, synced);
+            }
+        };
+        let watching = tokio::spawn(async move {
+            let stopped = watching
+                .watch(|watched| match watched {
+                    Watched::Changed => report(None),
+                    Watched::Synced(synced) => report(Some(synced.as_ref().err().map(text))),
+                })
+                .await;
+            if let Err(error) = stopped {
+                report(Some(Some(text(error))));
+            }
+        });
+        self.folders.lock().unwrap().push(Kept {
+            real_root: resolved(&root),
+            root: root.clone(),
+            folder: opened,
+            identity,
+            watching,
+            statuses: BTreeMap::new(),
+        });
+        let summary = FolderSummary {
+            path: shown(&root),
+            ..FolderSummary::default()
+        };
+        self.folder(|folder| folder.folders.push(summary));
+        self.remember_folders();
+        self.restatus_folder(&root);
+        Ok(())
+    }
+
+    /// Shows the network of the synced folder at `path`.
+    async fn show_folder(&self, path: &Path) -> Answer<()> {
+        let (source, identity) = {
+            let folders = self.folders.lock().unwrap();
+            let kept = folders.iter().find(|kept| kept.root == path);
+            let kept = kept.ok_or("not a synced folder")?;
+            (Source::Folder(kept.folder.clone()), kept.identity.clone())
+        };
+        let source = Arc::new(source);
+        *self.source.lock().unwrap() = Some(source.clone());
+        let path = shown(path);
+        self.update(|state| {
+            state.network = None;
+            state.sessions = None;
+            state.listing = None;
+            state.graph = None;
+            state.pins = None;
+            state.name = Path::new(&path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            if let Some(folder) = &mut state.folder {
+                let summary = folder.folders.iter().find(|summary| summary.path == path);
+                folder.synced = summary
+                    .map(|summary| summary.synced.clone())
+                    .unwrap_or_default();
+                folder.path = Some(path);
+                folder.machine = Some(identity.machine);
+                folder.user = Some(identity.user);
+                folder.replaced = Vec::new();
+            }
+        });
+        self.restatus();
+        let network = source.network().await?;
+        self.update(|state| {
+            state.connection = Connection::Connected;
+            state.network = Some(network);
+        });
+        self.load().await;
+        Ok(())
+    }
+
+    /// Stops syncing the folder at `path` and forgets it; what is in it stays.
+    pub(crate) async fn remove_folder(&self, path: &str) {
+        let removed = {
+            let mut folders = self.folders.lock().unwrap();
+            let found = folders.iter().position(|kept| kept.root == Path::new(path));
+            found.map(|at| folders.remove(at))
+        };
+        if let Some(removed) = removed {
+            removed.watching.abort();
+            let cleared: Vec<_> = removed
+                .statuses
+                .keys()
+                .map(|under| (removed.root.join(under), None))
+                .collect();
+            if !cleared.is_empty() {
+                self.host.statuses_changed(&cleared);
+            }
+        }
+        let mut was_shown = false;
+        self.folder(|folder| {
+            folder.folders.retain(|summary| summary.path != path);
+            was_shown = folder.path.as_deref() == Some(path);
+        });
+        self.remember_folders();
+        if !was_shown {
+            return;
+        }
+        let next = self
+            .folders
+            .lock()
+            .unwrap()
+            .first()
+            .map(|kept| kept.root.clone());
+        if let Some(next) = next {
+            if let Err(error) = self.show_folder(&next).await {
+                self.fail(NoticeKind::LoadFailed, error);
+            }
+            return;
+        }
+        *self.source.lock().unwrap() = None;
+        self.update(|state| {
+            state.connection = Connection::None;
+            state.name = None;
+            state.network = None;
+            state.sessions = None;
+            state.listing = None;
+            state.graph = None;
+            state.pins = None;
+            if let Some(folder) = &mut state.folder {
+                folder.path = None;
+                folder.machine = None;
+                folder.user = None;
+                folder.synced = Synced::default();
+                folder.replaced = Vec::new();
+            }
+        });
+    }
+
+    /// Joins the chosen folder to a network, then shows it.
+    async fn set_up(&self, join: Join) {
+        let Some(chosen) = self.state().folder.and_then(|folder| folder.chosen) else {
+            return;
+        };
+        if let Some(other) = self.overlapping(Path::new(&chosen)) {
+            self.fail(NoticeKind::FolderOverlaps, other.display());
+            return;
+        }
+        self.folder(|folder| folder.setting_up = true);
+        let root = Path::new(&chosen);
+        let joined: Answer<()> = async {
+            match join {
+                Join::Already => {}
+                Join::Bucket {
+                    machine,
+                    user,
+                    bucket,
+                } => connect_bucket(root, machine, user, *bucket).await?,
+                #[cfg(feature = "cloud")]
+                Join::Hosted { machine } => self.enroll(root, &machine).await?,
+            }
+            self.keep(root)?;
+            self.update(|state| {
+                state.route = Route::Activity;
+                if let Some(folder) = &mut state.folder {
+                    folder.chosen = None;
+                }
+            });
+            self.show_folder(root).await
+        }
+        .await;
+        if let Err(error) = joined {
+            self.fail(NoticeKind::SetupFailed, error);
+        }
+        self.folder(|folder| folder.setting_up = false);
+    }
+
+    /// Reads the plan of the member the folder shown syncs as, where it syncs with the hosted
+    /// service.
+    #[cfg(feature = "cloud")]
+    pub(crate) async fn load_folder_billing(&self) -> Answer<()> {
+        use archival_sync_hosted::{Method, Service};
+        let shown = self.state().folder.and_then(|folder| folder.path);
+        let token = match shown {
+            Some(path) => archival_sync_client::device_token(Path::new(&path)).map_err(text)?,
+            None => None,
+        };
+        let billing = match token {
+            Some(token) => {
+                let service = Service::new(&self.host.service());
+                let account = service.call(Method::GET, "/account", Some(&token), None).await;
+                Some(account.map_err(text)?)
+            }
+            None => None,
+        };
+        self.folder(|folder| folder.billing = billing);
+        Ok(())
+    }
+
+    /// Opens the browser for a member to approve this machine as `name`, then joins `root` to the
+    /// network they approve it into.
+    #[cfg(feature = "cloud")]
+    async fn enroll(&self, root: &Path, name: &str) -> Answer<()> {
+        use archival_sync_hosted::{Enrollment, Kind};
+        let enrollment = Enrollment::begin(&self.host.service(), Kind::Machine, name);
+        self.host.open_url(&enrollment.url);
+        let enrolled = loop {
+            match enrollment.poll().await.map_err(text)? {
+                Some(enrolled) => break enrolled,
+                None => tokio::time::sleep(ENROLLMENT_POLL).await,
+            }
+        };
+        let identity = Identity {
+            machine: enrolled.device.clone(),
+            user: enrolled.user.clone(),
+        };
+        init(root, &identity).map_err(text)?;
+        set_remote(root, &enrollment.location(&enrolled)).map_err(text)?;
+        set_device_token(root, &enrolled.token).map_err(text)
+    }
+}
+
+/// Joins `root` to the network in a bucket, once the bucket answers with these credentials.
+async fn connect_bucket(root: &Path, machine: String, user: String, bucket: Bucket) -> Answer<()> {
+    let location = format!("s3://{}/{}", bucket.bucket, bucket.prefix.trim_matches('/'));
+    let given = Given(S3Access {
+        endpoint: Some(bucket.endpoint),
+        region: bucket.region,
+        access_key_id: bucket.access_key_id,
+        secret_access_key: bucket.secret_access_key,
+        session_token: bucket.session_token,
+    });
+    let remote = Remote::open(&location, &given).map_err(text)?;
+    remote.refs().await.map_err(text)?;
+    init(root, &Identity { machine, user }).map_err(text)?;
+    set_remote(root, &location).map_err(text)?;
+    set_s3_access(root, &given.0).map_err(text)
+}
+
+impl<H: Host> Drop for App<H> {
+    fn drop(&mut self) {
+        for kept in self.folders.lock().unwrap().iter() {
+            kept.watching.abort();
+        }
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "archival-sync-hosted"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../archival-sync" }
+archival-sync-s3 = { version = "0.1.0", path = "../archival-sync-s3" }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+web-time = "1.1.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sha2 = "0.11.3"
+ulid = "3.0.0"

@@ -1,0 +1,15 @@
+[package]
+name = "archival-sync-fs"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../archival-sync" }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+
+[dev-dependencies]
+futures = "0.3.34"
+tempfile = "3.27.0"

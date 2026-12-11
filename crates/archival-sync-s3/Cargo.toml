@@ -1,0 +1,20 @@
+[package]
+name = "archival-sync-s3"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../archival-sync" }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+futures = { version = "0.3.34", default-features = false, features = ["std"] }
+hmac = "0.13.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+sha2 = "0.11.3"
+web-time = "1.1.0"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+ulid = "3.0.0"

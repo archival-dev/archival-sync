@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../../explorer/build/archival_sync_explorer.dll": "archival_sync_explorer.dll",
+      "../../explorer/badges/": "badges/"
+    },
+    "windows": { "nsis": { "installerHooks": "../../explorer/hooks.nsh" } }
+  }
+}

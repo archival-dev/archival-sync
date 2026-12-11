@@ -1,0 +1,31 @@
+[package]
+name = "archival-sync-client"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Joining networks on the hosted service in place of connecting a bucket.
+cloud = ["dep:archival-sync-hosted"]
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../archival-sync" }
+archival-sync-hosted = { version = "0.1.0", path = "../archival-sync-hosted", optional = true }
+archival-sync-fs = { version = "0.1.0", path = "../archival-sync-fs" }
+archival-sync-s3 = { version = "0.1.0", path = "../archival-sync-s3" }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+notify = "9.0.0"
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "sync", "time"] }
+ulid = "3.0.0"
+
+[dev-dependencies]
+archival-sync-s3 = { path = "../archival-sync-s3" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net"] }
+ulid = "3.0.0"

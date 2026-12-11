@@ -1,0 +1,16 @@
+{
+  "name": "archival-sync-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen-types": "cargo test -p archival-sync-app --features typescript,folder --lib export_types",
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "copy:todo": "node scripts/copy-todo.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10",
+    "typescript": "^5.9.0",
+    "upd8": "^0.5.0"
+  }
+}

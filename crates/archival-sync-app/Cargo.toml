@@ -1,0 +1,61 @@
+[package]
+name = "archival-sync-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# A synced folder on this machine: setting one up, keeping it synced, checking revisions out.
+folder = ["dep:archival-sync-client", "dep:tokio"]
+# The hosted service in place of a bucket: accounts and their networks, and enrolling a folder.
+cloud = ["dep:archival-sync-hosted", "dep:getrandom", "dep:serde_json", "archival-sync-client?/cloud"]
+# The bindings a browser drives the app through.
+wasm = ["dep:js-sys", "dep:serde-wasm-bindgen", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+# TypeScript definitions of the state and events.
+typescript = ["dep:typescript-type-def", "archival-sync/typescript"]
+
+[dependencies]
+archival-sync = { version = "0.1.0", path = "../archival-sync" }
+archival-sync-client = { version = "0.1.0", path = "../archival-sync-client", optional = true }
+archival-sync-hosted = { version = "0.1.0", path = "../archival-sync-hosted", optional = true }
+async-trait = "0.1.92"
+bytes = "1.12.2"
+getrandom = { version = "0.2.17", optional = true }
+js-sys = { version = "0.3.107", optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+serde-wasm-bindgen = { version = "0.6.5", optional = true }
+serde_json = { version = "1", optional = true }
+tokio = { version = "1.54.1", features = ["rt", "time"], optional = true }
+typescript-type-def = { version = "0.5.13", optional = true }
+wasm-bindgen = { version = "0.2.130", optional = true }
+wasm-bindgen-futures = { version = "0.4.80", optional = true }
+web-time = "1.1.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2.17", features = ["js"] }
+
+[dev-dependencies]
+serde_json = "1"
+archival-sync-client = { path = "../archival-sync-client" }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-util", "io-std"] }
+
+[[example]]
+name = "headless"
+required-features = ["folder"]
+
+[[test]]
+name = "folder"
+required-features = ["folder"]
+
+[[test]]
+name = "status"
+required-features = ["folder"]
+
+# `getrandom` is used with `cloud` only where `folder` is off, which a feature cannot say.
+[lints.cargo]
+unused_dependencies = "allow"
