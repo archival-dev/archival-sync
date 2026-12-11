@@ -43,12 +43,22 @@ internal static class WindowHelp
     public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 }
 
-/// <summary>
-/// Shows the state's confirmation as a dialog on the window that asked for it, and sends the
-/// person's answer.
-/// </summary>
-internal sealed class Confirmer(AppShell shell, Window owner, Func<bool> isFallback)
+/// <summary>Which window answers a confirmation.</summary>
+internal enum ConfirmPlace
 {
+    Main,
+    Settings,
+}
+
+/// <summary>
+/// Shows the state's confirmation as a dialog and sends the person's answer. Stopping a folder is
+/// asked for in Settings, so it is answered there; everything else in the main window, as on macOS.
+/// </summary>
+internal sealed class Confirmer(AppShell shell, Window owner, ConfirmPlace place)
+{
+    public static ConfirmPlace PlaceOf(Confirmation confirmation) =>
+        confirmation is Confirmation.RemoveFolder ? ConfirmPlace.Settings : ConfirmPlace.Main;
+
     private ContentDialog? dialog;
     private Confirmation? showing;
     /// <summary>The confirmation last answered, until the brain clears it.</summary>
@@ -62,8 +72,7 @@ internal sealed class Confirmer(AppShell shell, Window owner, Func<bool> isFallb
         {
             answered = null;
         }
-        var mine = ReferenceEquals(shell.ConfirmOwner, owner) || (shell.ConfirmOwner is null && isFallback());
-        if (state.Confirming is { } confirming && mine && !Equals(confirming, answered))
+        if (state.Confirming is { } confirming && PlaceOf(confirming) == place && !Equals(confirming, answered))
         {
             if (dialog is null || !Equals(showing, confirming))
             {
@@ -117,7 +126,7 @@ internal sealed class Confirmer(AppShell shell, Window owner, Func<bool> isFallb
             return;
         }
         answered = confirming;
-        shell.Send(answer == ContentDialogResult.Primary ? new Event.Confirm() : new Event.Cancel(), owner);
+        shell.Send(answer == ContentDialogResult.Primary ? new Event.Confirm() : new Event.Cancel());
     }
 
     private void Withdraw()

@@ -18,7 +18,10 @@ public sealed unsafe class TrayIcon : IDisposable
     private const uint Callback = PInvoke.WM_APP + 1;
     private const uint IconId = 1;
 
-    private readonly (string Label, Action Act)[] items;
+    /// <summary>A line between menu items.</summary>
+    public static readonly (string Label, Action? Act) Separator = ("", null);
+
+    private readonly (string Label, Action? Act)[] items;
     private readonly Action open;
     private readonly string tooltip;
     private readonly WNDPROC procedure;
@@ -26,7 +29,7 @@ public sealed unsafe class TrayIcon : IDisposable
     private readonly HICON icon;
     private HWND window;
 
-    public TrayIcon(string iconPath, string tooltip, (string Label, Action Act)[] items, Action open)
+    public TrayIcon(string iconPath, string tooltip, (string Label, Action? Act)[] items, Action open)
     {
         this.items = items;
         this.open = open;
@@ -104,6 +107,11 @@ public sealed unsafe class TrayIcon : IDisposable
         var menu = PInvoke.CreatePopupMenu();
         for (var i = 0; i < items.Length; i++)
         {
+            if (items[i].Act is null)
+            {
+                PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (char*)null);
+                continue;
+            }
             fixed (char* label = items[i].Label)
             {
                 PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_STRING, (nuint)(i + 1), label);
@@ -119,7 +127,7 @@ public sealed unsafe class TrayIcon : IDisposable
         PInvoke.DestroyMenu(menu);
         if (chosen.Value > 0 && chosen.Value <= items.Length)
         {
-            items[chosen.Value - 1].Act();
+            items[chosen.Value - 1].Act?.Invoke();
         }
     }
 

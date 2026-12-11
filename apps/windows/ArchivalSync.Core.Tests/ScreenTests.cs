@@ -15,7 +15,7 @@ public class ScreenTests
     [Fact]
     public void Connected_shows_the_route_screen_with_navigation()
     {
-        Assert.Equal(new MainView(Page.Setup, true), Screen.Main(Make.State(route: new Route.Setup())));
+        Assert.Equal(new MainView(Page.Setup, false), Screen.Main(Make.State(route: new Route.Setup())));
         Assert.Equal(new MainView(Page.Activity, true), Screen.Main(Make.State()));
         Assert.Equal(new MainView(Page.Browser, true), Screen.Main(Make.State(route: new Route.Browser(null, ""))));
         Assert.Equal(new MainView(Page.Graph, true), Screen.Main(Make.State(route: new Route.Graph("", null))));

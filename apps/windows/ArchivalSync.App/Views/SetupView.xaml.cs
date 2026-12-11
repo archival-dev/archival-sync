@@ -2,6 +2,7 @@ using ArchivalSync.Core;
 using ArchivalSync.Model;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace ArchivalSync.App.Views;
 
@@ -12,33 +13,33 @@ namespace ArchivalSync.App.Views;
 public sealed partial class SetupView : UserControl
 {
     private readonly AppShell shell;
-    private readonly Window owner;
     private Folder? folder;
 
-    public SetupView(AppShell shell, Window owner)
+    public SetupView(AppShell shell)
     {
         this.shell = shell;
-        this.owner = owner;
         InitializeComponent();
+        Logo.Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico")));
         BucketMachine.Text = JoinMachine.Text = Environment.MachineName;
-        User.Text = Environment.UserName;
+        User.Text = Person.DisplayName();
     }
 
-    public void Render(State state, bool adding)
+    public void Render(State state)
     {
         folder = state.Folder;
         if (folder is null)
         {
             return;
         }
-        FoldersLink.Visibility = folder.Folders.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ChosenText.Text = folder.Chosen ?? Copy.T("setup.folder.none");
+        ChosenText.Foreground = WindowHelp.Brush(folder.Chosen is null ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
         ChooseButton.IsEnabled = !folder.SettingUp;
         OpenButton.IsEnabled = folder.Chosen is not null && !folder.SettingUp;
         BucketForm.Visibility = folder.Cloud ? Visibility.Collapsed : Visibility.Visible;
         JoinForm.Visibility = folder.Cloud ? Visibility.Visible : Visibility.Collapsed;
         ConnectButton.Content = Copy.T(folder.SettingUp ? "setup.bucket.connecting" : "setup.bucket.submit");
         JoinButton.Content = Copy.T(folder.SettingUp ? "setup.join.waiting" : "setup.join");
+        CancelButton.Visibility = folder is { Cloud: true, SettingUp: true } ? Visibility.Visible : Visibility.Collapsed;
         Enable();
     }
 
@@ -53,11 +54,11 @@ public sealed partial class SetupView : UserControl
 
     private void OnTyped(object sender, RoutedEventArgs e) => Enable();
 
-    private void OnFolders(object sender, RoutedEventArgs e) => shell.OpenSettings();
+    private void OnChoose(object sender, RoutedEventArgs e) => shell.Send(new Event.ChooseFolder());
 
-    private void OnChoose(object sender, RoutedEventArgs e) => shell.Send(new Event.ChooseFolder(), owner);
+    private void OnOpen(object sender, RoutedEventArgs e) => shell.Send(new Event.OpenFolder());
 
-    private void OnOpen(object sender, RoutedEventArgs e) => shell.Send(new Event.OpenFolder(), owner);
+    private void OnCancel(object sender, RoutedEventArgs e) => shell.Send(new Event.CancelSetup());
 
     private void OnConnect(object sender, RoutedEventArgs e)
     {
@@ -69,9 +70,9 @@ public sealed partial class SetupView : UserControl
             AccessKeyId: AccessKeyId.Text.Trim(),
             SecretAccessKey: SecretAccessKey.Password.Trim(),
             SessionToken: null);
-        shell.Send(new Event.ConnectBucket(BucketMachine.Text.Trim(), User.Text.Trim(), bucket), owner);
+        shell.Send(new Event.ConnectBucket(BucketMachine.Text.Trim(), User.Text.Trim(), bucket));
     }
 
     private void OnJoin(object sender, RoutedEventArgs e) =>
-        shell.Send(new Event.JoinNetwork(JoinMachine.Text.Trim()), owner);
+        shell.Send(new Event.JoinNetwork(JoinMachine.Text.Trim()));
 }

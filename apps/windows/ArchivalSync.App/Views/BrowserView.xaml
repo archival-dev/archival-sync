@@ -5,23 +5,21 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:copy="using:ArchivalSync.App"
     xmlns:views="using:ArchivalSync.App.Views">
-    <Grid Padding="16,0,16,16" RowSpacing="8">
+    <Grid Padding="16,8,16,16" RowSpacing="8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock Text="{copy:T Key=browser.title}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,8,0,0" />
-        <BreadcrumbBar x:Name="Crumbs" Grid.Row="1" ItemClicked="OnCrumb" />
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
+        <BreadcrumbBar x:Name="Crumbs" ItemClicked="OnCrumb" />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
             <TextBlock x:Name="AtText" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <HyperlinkButton x:Name="BackLink" Content="{copy:T Key=browser.back-to-main}" Click="OnBack" />
             <HyperlinkButton Content="{copy:T Key=browser.history}" Click="OnHistory" />
         </StackPanel>
-        <TextBlock x:Name="Empty" Grid.Row="3" Text="{copy:T Key=browser.empty}" Visibility="Collapsed"
+        <TextBlock x:Name="Empty" Grid.Row="2" Text="{copy:T Key=browser.empty}" Visibility="Collapsed"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <ListView x:Name="List" Grid.Row="3" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick">
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="views:EntryItem">
                     <Grid ColumnSpacing="12">

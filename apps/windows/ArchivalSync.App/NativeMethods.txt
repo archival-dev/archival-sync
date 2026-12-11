@@ -26,3 +26,7 @@ WM_CONTEXTMENU
 TRACK_POPUP_MENU_FLAGS
 TPMPARAMS
 GetDpiForWindow
+GetUserNameEx
+NetUserGetInfo
+NetApiBufferFree
+USER_INFO_10

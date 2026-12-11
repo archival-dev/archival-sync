@@ -41,14 +41,16 @@
         </views:ActivityTemplates>
     </UserControl.Resources>
     <Grid Padding="16,0,16,16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <TextBlock Text="{copy:T Key=activity.title}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,8,0,8" />
-        <TextBlock x:Name="Empty" Grid.Row="1" Text="{copy:T Key=activity.empty}" TextWrapping="Wrap"
-                   Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <ListView x:Name="List" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True"
+        <!-- With nothing to show: an icon, the screen's name and what will appear here, centred. -->
+        <StackPanel x:Name="Empty" Visibility="Collapsed" Spacing="8" MaxWidth="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <FontIcon Glyph="&#xE823;" FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="{copy:T Key=activity.title}" Style="{StaticResource SubtitleTextBlockStyle}"
+                       HorizontalAlignment="Center" />
+            <TextBlock Text="{copy:T Key=activity.empty}" TextWrapping="Wrap" TextAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+        <ListView x:Name="List" SelectionMode="None" IsItemClickEnabled="True"
                   ItemClick="OnItemClick" ItemTemplateSelector="{StaticResource Templates}" />
     </Grid>
 </UserControl>

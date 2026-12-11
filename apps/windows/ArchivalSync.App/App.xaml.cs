@@ -31,8 +31,8 @@ public partial class App : Application
         tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico"), Copy.T("app.title"),
         [
             (Copy.T("tray.open"), () => shell.OpenMain()),
-            (Copy.T("tray.sync"), () => shell.Send(new Model.Event.SyncNow())),
             (Copy.T("nav.settings"), () => shell.OpenSettings()),
+            TrayIcon.Separator,
             (Copy.T("tray.quit"), Quit),
         ], () => shell.OpenMain());
         AppInstance.GetCurrent().Activated += (_, _) => ui.TryEnqueue(() => shell.OpenMain());

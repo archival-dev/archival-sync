@@ -17,7 +17,6 @@ public sealed partial class HistoryView : UserControl
     private const double Narrow = 760;
 
     private readonly AppShell shell;
-    private readonly Window owner;
     private Route.Graph? route;
     private Graph? graph;
     private Node? node;
@@ -26,10 +25,9 @@ public sealed partial class HistoryView : UserControl
     /// <summary>Set while the list's selection is changed to match the state.</summary>
     private bool selecting;
 
-    public HistoryView(AppShell shell, Window owner)
+    public HistoryView(AppShell shell)
     {
         this.shell = shell;
-        this.owner = owner;
         InitializeComponent();
     }
 
@@ -102,7 +100,7 @@ public sealed partial class HistoryView : UserControl
         }
         Pane.Visibility = Visibility.Visible;
         PathText.Text = graph.Path.Length > 0 ? graph.Path : Copy.T("graph.root");
-        IdText.Text = node.Id;
+        IdText.Text = Format.ShortHash(node.Id);
         TimeText.Text = Format.Time(node.TimeMs);
         MachineText.Text = node.Machine;
         UserText.Text = node.User;
@@ -134,13 +132,13 @@ public sealed partial class HistoryView : UserControl
         Pane.Width = narrow ? double.NaN : 320;
     }
 
-    private void Go(Route to) => shell.Send(new Event.Navigate(to), owner);
+    private void Go(Route to) => shell.Send(new Event.Navigate(to));
 
     private void Act(Func<Graph, Node, Event> make)
     {
         if (graph is not null && node is not null)
         {
-            shell.Send(make(graph, node), owner);
+            shell.Send(make(graph, node));
         }
     }
 

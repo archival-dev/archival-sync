@@ -17,6 +17,9 @@ public static class Words
         : synced.AtMs is { } at ? Copy.T("nav.synced", ("time", Format.Time(at)))
         : "";
 
+    /// <summary>Whether a folder's status shows as a failure: its sync failed or it was removed.</summary>
+    public static bool Failed(Synced synced) => synced.Removed || synced.Error is not null;
+
     public static string Replaced(Replaced replaced)
     {
         var how = replaced.Kind switch

@@ -36,20 +36,10 @@ public sealed class AppShell : Shell, IDisposable
     public MainWindow? Main { get; private set; }
     public SettingsWindow? Settings { get; private set; }
 
-    /// <summary>The window whose action a confirmation answers; it shows the dialog.</summary>
-    public object? ConfirmOwner { get; private set; }
-
     public Task StartAsync() => brain.Start();
 
-    /// <summary>Hands the brain what the person did in <paramref name="from"/>.</summary>
-    public void Send(Event @event, object? from = null)
-    {
-        if (from is not null)
-        {
-            ConfirmOwner = from;
-        }
-        brain.Send(@event);
-    }
+    /// <summary>Hands the brain what the person did.</summary>
+    public void Send(Event @event) => brain.Send(@event);
 
     public void Quit() => quit();
 

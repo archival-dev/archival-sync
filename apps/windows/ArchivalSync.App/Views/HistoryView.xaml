@@ -6,15 +6,13 @@
     xmlns:copy="using:ArchivalSync.App"
     xmlns:views="using:ArchivalSync.App.Views"
     SizeChanged="OnSizeChanged">
-    <Grid Padding="16,0,16,16" RowSpacing="8">
+    <Grid Padding="16,8,16,16" RowSpacing="8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock Text="{copy:T Key=graph.title}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,8,0,0" />
-        <Grid Grid.Row="1" ColumnSpacing="12">
+        <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -22,13 +20,13 @@
             <BreadcrumbBar x:Name="Crumbs" ItemClicked="OnCrumb" />
             <HyperlinkButton Grid.Column="1" Content="{copy:T Key=graph.browse}" Click="OnBrowse" />
         </Grid>
-        <ItemsControl x:Name="Legend" Grid.Row="2">
+        <ItemsControl x:Name="Legend" Grid.Row="1">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
         </ItemsControl>
 
-        <Grid x:Name="Body" Grid.Row="3" ColumnSpacing="16" RowSpacing="16">
+        <Grid x:Name="Body" Grid.Row="2" ColumnSpacing="16" RowSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="PaneColumn" Width="Auto" />

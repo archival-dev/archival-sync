@@ -10,16 +10,22 @@ Builds Archival Sync for Windows: the Rust libraries, the C# bindings, the app a
 
 Files are signed when ARCHIVAL_SIGN_THUMBPRINT names a code-signing certificate in the store.
 
+-Cloud builds the app for the hosted service: setup joins a hosted network instead of connecting
+a bucket (archival-sync-uniffi's `cloud` feature), as `ARCHIVAL_SYNC_FEATURES=cloud` does on macOS.
+Its installers are named ArchivalSync-cloud-<arch>-setup.exe.
+
 .EXAMPLE
 ./build.ps1                      # x64 and ARM64, with installers
 ./build.ps1 -Arch x64 -NoInstaller
+./build.ps1 -Cloud               # the hosted service's app
 #>
 param(
     [ValidateSet('x64', 'arm64')]
     [string[]] $Arch = @('x64', 'arm64'),
     [string] $Configuration = 'Release',
     [switch] $NoInstaller,
-    [switch] $NoTests
+    [switch] $NoTests,
+    [switch] $Cloud
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,7 +76,8 @@ try {
 
     foreach ($arch in $Arch) {
         Step "cargo build ($arch)"
-        cargo build --release --target $Triples[$arch] -p archival-sync-uniffi -p archival-sync-explorer
+        $features = if ($Cloud) { @('--features', 'archival-sync-uniffi/cloud') } else { @() }
+        cargo build --release --target $Triples[$arch] -p archival-sync-uniffi -p archival-sync-explorer @features
     }
 
     Step 'C# bindings'
@@ -91,6 +98,7 @@ try {
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
             "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
     }
+    $variant = if ($Cloud) { 'cloud-' } else { '' }
     $version = ([xml](Get-Content (Join-Path $Windows 'Directory.Build.props'))).Project.PropertyGroup.Version | Select-Object -First 1
 
     foreach ($arch in $Arch) {
@@ -106,10 +114,10 @@ try {
         if ($iscc) {
             Step "installer ($arch)"
             & $iscc /Q "/DArch=$arch" "/DVersion=$version" "/DAppDir=$out" `
-                "/DExplorerDll=$(Join-Path $Dist "$arch\archival_sync_explorer.dll")" "/DOutputDir=$Dist" `
+                "/DExplorerDll=$(Join-Path $Dist "$arch\archival_sync_explorer.dll")" "/DOutputDir=$Dist" "/FArchivalSync-$variant$arch-setup" `
                 (Join-Path $Windows 'installer\archival-sync.iss')
-            Sign @((Join-Path $Dist "ArchivalSync-$arch-setup.exe"))
-            Write-Host "    $(Join-Path $Dist "ArchivalSync-$arch-setup.exe")"
+            Sign @((Join-Path $Dist "ArchivalSync-$variant$arch-setup.exe"))
+            Write-Host "    $(Join-Path $Dist "ArchivalSync-$variant$arch-setup.exe")"
         }
     }
 }

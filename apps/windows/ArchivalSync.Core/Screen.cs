@@ -12,7 +12,7 @@ public enum Page
     Graph,
 }
 
-/// <summary>What the main window shows: a page, and whether the navigation is shown over it.</summary>
+/// <summary>What the main window shows: a page, and whether the navigation is shown over it.\n/// Setup shows on its own, as on macOS.</summary>
 public sealed record MainView(Page Page, bool Navigation);
 
 /// <summary>
@@ -32,7 +32,7 @@ public static class Screen
         }
         return state.Route switch
         {
-            Route.Setup => new(Page.Setup, true),
+            Route.Setup => new(Page.Setup, false),
             Route.Browser => new(Page.Browser, true),
             Route.Graph => new(Page.Graph, true),
             _ => new(Page.Activity, true),

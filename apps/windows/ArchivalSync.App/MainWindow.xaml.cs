@@ -10,7 +10,8 @@ namespace ArchivalSync.App;
 
 /// <summary>
 /// The main window: navigation, sync status, notices, and the page for the route. It draws each
-/// state it is handed and keeps only what is being typed and where it is scrolled.
+/// state it is handed and keeps only what is being typed and where it is scrolled. Settings opens
+/// from the notification-area menu, as on macOS.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -30,19 +31,11 @@ public sealed partial class MainWindow : Window
     {
         this.shell = shell;
         InitializeComponent();
-        setup = new SetupView(shell, this);
+        setup = new SetupView(shell);
         activity = new ActivityView(shell);
         browser = new BrowserView(shell);
-        history = new HistoryView(shell, this);
-        confirmer = new Confirmer(shell, this, () => true);
-        // The built-in Settings item exists once the navigation has its template.
-        Nav.Loaded += (_, _) =>
-        {
-            if (Nav.SettingsItem is NavigationViewItem settings)
-            {
-                settings.Content = Copy.T("nav.settings");
-            }
-        };
+        history = new HistoryView(shell);
+        confirmer = new Confirmer(shell, this, ConfirmPlace.Main);
         WindowHelp.Dress(this, 1100, 760, 480, 400);
 
         poll = DispatcherQueue.CreateTimer();
@@ -66,7 +59,12 @@ public sealed partial class MainWindow : Window
         Render(shell.State);
     }
 
-    public void Bring() => WindowHelp.Bring(this);
+    /// <summary>Brings the window forward and reads the network again.</summary>
+    public void Bring()
+    {
+        WindowHelp.Bring(this);
+        shell.Send(new Event.Refresh());
+    }
 
     private void Render(State state)
     {
@@ -101,7 +99,7 @@ public sealed partial class MainWindow : Window
         }
         switch (page)
         {
-            case SetupView v: v.Render(state, view.Navigation); break;
+            case SetupView v: v.Render(state); break;
             case ActivityView v: v.Render(state); break;
             case BrowserView v: v.Render(state); break;
             case HistoryView v: v.Render(state); break;
@@ -111,17 +109,18 @@ public sealed partial class MainWindow : Window
 
     private void RenderCommands(State state)
     {
-        var folder = state.Folder;
-        SyncButton.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
-        SyncedText.Text = folder is null ? "" : Words.Synced(folder.Synced);
-        SyncedText.Foreground = folder?.Synced.Error is not null
-            ? WindowHelp.Brush("SystemFillColorCriticalBrush")
-            : WindowHelp.Brush("TextFillColorSecondaryBrush");
-        ToolTipService.SetToolTip(SyncedText, folder?.Synced.Error);
-        MainHash.Text = state.Network?.Main is { } main ? Format.ShortHash(main) : "";
-        Progress.Visibility = state.Working is null ? Visibility.Collapsed : Visibility.Visible;
-        Progress.IsIndeterminate = state.Working?.Progress is null;
-        Progress.Value = state.Working?.Progress ?? 0;
+        var synced = state.Folder?.Synced;
+        SyncedText.Text = synced is null ? "" : Words.Synced(synced);
+        SyncedText.Foreground = WindowHelp.Brush(
+            synced is not null && Words.Failed(synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
+        ToolTipService.SetToolTip(SyncedText, synced?.Error);
+
+        var progress = state.Working?.Progress;
+        Progress.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
+        Progress.Value = progress ?? 0;
+        var busy = progress is null && (state.Loading || state.Working is not null);
+        Busy.IsActive = busy;
+        Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderBars(State state)
@@ -145,7 +144,7 @@ public sealed partial class MainWindow : Window
         foreach (var replaced in state.Folder!.Replaced)
         {
             var link = new HyperlinkButton { Content = Copy.T("replaced.open") };
-            link.Click += (_, _) => shell.Send(new Event.Navigate(new Route.Graph(replaced.Path, replaced.Rev)), this);
+            link.Click += (_, _) => shell.Send(new Event.Navigate(new Route.Graph(replaced.Path, replaced.Rev)));
             var bar = new InfoBar
             {
                 Severity = InfoBarSeverity.Warning,
@@ -154,7 +153,7 @@ public sealed partial class MainWindow : Window
                 IsClosable = true,
                 ActionButton = link,
             };
-            bar.CloseButtonClick += (_, _) => shell.Send(new Event.DismissReplaced(replaced.Path), this);
+            bar.CloseButtonClick += (_, _) => shell.Send(new Event.DismissReplaced(replaced.Path));
             ReplacedBars.Children.Add(bar);
         }
     }
@@ -163,12 +162,6 @@ public sealed partial class MainWindow : Window
     {
         if (selecting)
         {
-            return;
-        }
-        if (args.IsSettingsInvoked)
-        {
-            shell.OpenSettings();
-            Render(shell.State);
             return;
         }
         Route? route = (args.InvokedItemContainer?.Tag as string) switch
@@ -180,13 +173,9 @@ public sealed partial class MainWindow : Window
         };
         if (route is not null)
         {
-            shell.Send(new Event.Navigate(route), this);
+            shell.Send(new Event.Navigate(route));
         }
     }
 
-    private void OnSync(object sender, RoutedEventArgs e) => shell.Send(new Event.SyncNow(), this);
-
-    private void OnRefresh(object sender, RoutedEventArgs e) => shell.Send(new Event.Refresh(), this);
-
-    private void OnNoticeClosed(InfoBar sender, object args) => shell.Send(new Event.DismissNotice(), this);
+    private void OnNoticeClosed(InfoBar sender, object args) => shell.Send(new Event.DismissNotice());
 }

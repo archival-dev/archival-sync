@@ -10,7 +10,7 @@
             x:Name="Nav"
             PaneDisplayMode="Top"
             IsBackButtonVisible="Collapsed"
-            IsSettingsVisible="True"
+            IsSettingsVisible="False"
             SelectionFollowsFocus="Disabled"
             ItemInvoked="OnItemInvoked">
             <NavigationView.MenuItems>
@@ -32,26 +32,19 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Sync status, actions, main's hash and progress. -->
-                <Grid x:Name="Commands" Padding="16,8,16,4" ColumnSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <!-- How the folder last synced, and progress: a bar where it is known, else a ring. -->
+                <Grid x:Name="Commands" Padding="16,8,16,4" ColumnSpacing="8" MinHeight="32">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SyncedText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Style="{StaticResource BodyTextBlockStyle}" />
-                    <TextBlock x:Name="MainHash" Grid.Column="1" VerticalAlignment="Center" FontFamily="Consolas"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <Button x:Name="SyncButton" Grid.Column="2" Content="{copy:T Key=nav.sync-now}" Click="OnSync" />
-                    <Button Grid.Column="3" Content="{copy:T Key=nav.refresh}" Click="OnRefresh" />
-                    <ProgressBar x:Name="Progress" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,0"
+                    <ProgressBar x:Name="Progress" Grid.Column="1" Width="90" VerticalAlignment="Center"
                                  Visibility="Collapsed" Maximum="1" />
+                    <ProgressRing x:Name="Busy" Grid.Column="2" Width="16" Height="16" IsActive="False"
+                                  Visibility="Collapsed" />
                 </Grid>
 
                 <!-- The notice, then a warning for each replaced revision. -->
