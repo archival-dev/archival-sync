@@ -1,0 +1,10 @@
+APP_BUNDLE_ID = dev.archival.sync
+DEVELOPMENT_TEAM = 7F8VD8JV3P
+APP_GROUP = $(DEVELOPMENT_TEAM).$(APP_BUNDLE_ID)
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Development
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+// Empty syncs with a bucket; `cloud` joins hosted networks instead.
+ARCHIVAL_SYNC_FEATURES =

@@ -1,0 +1,75 @@
+import ArchivalSyncKit
+import SwiftUI
+
+struct BrowserView: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        if case .browser(let commit, let path) = model.state.route {
+            let listing = model.state.listing.flatMap { $0.path == path ? $0 : nil }
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Breadcrumbs(root: Copy.browserRoot, path: path) { prefix in
+                        model.send(.navigate(.browser(commit: commit, path: prefix)))
+                    }
+                    Spacer()
+                    Text(commit.map { Copy.browserAtCommit(commit: Format.hash($0)) } ?? Copy.browserAtMain)
+                        .foregroundStyle(.secondary)
+                    if commit != nil {
+                        Button(Copy.browserBackToMain) {
+                            model.send(.navigate(.browser(commit: nil, path: path)))
+                        }
+                    }
+                    Button(Copy.browserHistory) {
+                        model.send(.navigate(.graph(path: path, node: nil)))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                Divider()
+                if let listing {
+                    if listing.entries.isEmpty {
+                        ContentUnavailableView(Copy.browserEmpty, systemImage: "folder")
+                    } else {
+                        List(listing.entries, id: \.path) { entry in
+                            row(entry, commit: commit, listed: listing.commit)
+                        }
+                        .listStyle(.inset)
+                    }
+                } else {
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private func row(_ entry: ListingEntry, commit: String?, listed: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: entry.size == nil ? "folder.fill" : "doc")
+                .foregroundStyle(entry.size == nil ? Color.accentColor : .secondary)
+                .frame(width: 18)
+            Button {
+                if entry.size == nil {
+                    model.send(.navigate(.browser(commit: commit, path: entry.path)))
+                } else {
+                    model.send(.navigate(.graph(path: entry.path, node: nil)))
+                }
+            } label: {
+                Text(entry.name)
+                    .fontWeight(entry.size == nil ? .semibold : .regular)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let size = entry.size {
+                Text(Format.bytes(size))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Button(Copy.browserDownload) {
+                    model.send(.download(path: entry.path, size: size, at: .commit(listed)))
+                }
+                .disabled(model.state.working != nil)
+            }
+        }
+    }
+}

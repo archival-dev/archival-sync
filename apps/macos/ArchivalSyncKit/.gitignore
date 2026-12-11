@@ -1,0 +1,3 @@
+ArchivalSyncFFI.xcframework
+Sources/ArchivalSyncKit/*.swift
+.build
