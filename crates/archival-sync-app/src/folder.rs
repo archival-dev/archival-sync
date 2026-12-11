@@ -47,10 +47,36 @@ impl Kept {
     fn key(&self, path: &Path) -> Option<String> {
         let under = [&self.root, &self.real_root]
             .into_iter()
-            .find_map(|root| path.strip_prefix(root).ok())?;
+            .find_map(|root| strip_root(path, root))?;
         let names: Option<Vec<&str>> = under.iter().map(|name| name.to_str()).collect();
         Some(names?.join("/"))
     }
+}
+
+/// `path` under `root`. Windows names are matched without regard to case, as its file system
+/// does, so a path Explorer spells differently still finds its folder.
+fn strip_root<'a>(path: &'a Path, root: &Path) -> Option<&'a Path> {
+    if cfg!(windows) {
+        let mut names = path.components();
+        for want in root.components() {
+            let have = names.next()?;
+            let same = have.as_os_str().to_string_lossy().to_lowercase()
+                == want.as_os_str().to_string_lossy().to_lowercase();
+            if !same {
+                return None;
+            }
+        }
+        Some(names.as_path())
+    } else {
+        path.strip_prefix(root).ok()
+    }
+}
+
+/// The path of `key`, a `/`-separated path under `root`, with the platform's separators.
+fn under(root: &Path, key: &str) -> PathBuf {
+    key.split('/')
+        .filter(|name| !name.is_empty())
+        .fold(root.to_path_buf(), |path, name| path.join(name))
 }
 
 fn resolved(path: &Path) -> PathBuf {
@@ -295,11 +321,11 @@ impl<H: Host> App<H> {
             };
             for (path, status) in &now {
                 if kept.statuses.get(path) != Some(status) {
-                    changed.push((root.join(path), Some(*status)));
+                    changed.push((under(root, path), Some(*status)));
                 }
             }
             let gone = kept.statuses.keys().filter(|path| !now.contains_key(*path));
-            changed.extend(gone.map(|path| (root.join(path), None)));
+            changed.extend(gone.map(|path| (under(root, path), None)));
             kept.statuses = now;
         }
         if !changed.is_empty() {
@@ -464,7 +490,7 @@ impl<H: Host> App<H> {
             let cleared: Vec<_> = removed
                 .statuses
                 .keys()
-                .map(|under| (removed.root.join(under), None))
+                .map(|key| (under(&removed.root, key), None))
                 .collect();
             if !cleared.is_empty() {
                 self.host.statuses_changed(&cleared);

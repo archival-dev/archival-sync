@@ -1,0 +1,118 @@
+<#
+.SYNOPSIS
+Builds Archival Sync for Windows: the Rust libraries, the C# bindings, the app and its installers.
+
+.DESCRIPTION
+1. cargo builds archival-sync-uniffi and archival-sync-explorer for each architecture.
+2. uniffi-bindgen-cs (archival-dev's fork, pinned by commit) writes ArchivalSync.Core/Generated.
+3. dotnet test runs ArchivalSync.Core.Tests; dotnet publish publishes the app per architecture.
+4. Inno Setup writes apps/windows/dist/ArchivalSync-<arch>-setup.exe.
+
+Files are signed when ARCHIVAL_SIGN_THUMBPRINT names a code-signing certificate in the store.
+
+.EXAMPLE
+./build.ps1                      # x64 and ARM64, with installers
+./build.ps1 -Arch x64 -NoInstaller
+#>
+param(
+    [ValidateSet('x64', 'arm64')]
+    [string[]] $Arch = @('x64', 'arm64'),
+    [string] $Configuration = 'Release',
+    [switch] $NoInstaller,
+    [switch] $NoTests
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+
+# archival-dev/uniffi-bindgen-cs at tag v0.11.1+v0.31.0, the UniFFI version the crates use.
+$BindgenRepo = 'https://github.com/archival-dev/uniffi-bindgen-cs'
+$BindgenRev = '7b1aaae16388a8d1e739114a632f357e1926296e'
+
+$Windows = $PSScriptRoot
+$Root = (Resolve-Path "$Windows\..\..").Path
+$Dist = Join-Path $Windows 'dist'
+$Tools = Join-Path $Root 'target\tools'
+$Triples = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }
+$Rids = @{ x64 = 'win-x64'; arm64 = 'win-arm64' }
+$Platforms = @{ x64 = 'x64'; arm64 = 'ARM64' }
+
+function Step([string] $what) { Write-Host "==> $what" -ForegroundColor Cyan }
+
+function Find-Tool([string] $name, [string[]] $places) {
+    $found = Get-Command $name -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    foreach ($place in $places) {
+        if ($place -and (Test-Path $place)) { return $place }
+    }
+    throw "$name was not found; see apps/windows/README.md for the tools a build needs"
+}
+
+function Sign([string[]] $files) {
+    $thumbprint = $env:ARCHIVAL_SIGN_THUMBPRINT
+    if (-not $thumbprint -or -not $files) { return }
+    $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+    $signtool = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+        Where-Object FullName -match '\\x64\\' | Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $signtool) { throw 'signtool.exe was not found in the Windows SDK' }
+    & $signtool.FullName sign /sha1 $thumbprint /fd sha256 /tr http://timestamp.digicert.com /td sha256 @files
+}
+
+Push-Location $Root
+try {
+    Step 'uniffi-bindgen-cs'
+    $bindgen = Join-Path $Tools 'bin\uniffi-bindgen-cs.exe'
+    $stamp = Join-Path $Tools 'uniffi-bindgen-cs.rev'
+    if (-not (Test-Path $bindgen) -or (Get-Content $stamp -ErrorAction SilentlyContinue) -ne $BindgenRev) {
+        cargo install uniffi-bindgen-cs --git $BindgenRepo --rev $BindgenRev --root $Tools --locked --force --target-dir (Join-Path $Tools 'build')
+        Set-Content $stamp $BindgenRev
+    }
+
+    foreach ($arch in $Arch) {
+        Step "cargo build ($arch)"
+        cargo build --release --target $Triples[$arch] -p archival-sync-uniffi -p archival-sync-explorer
+    }
+
+    Step 'C# bindings'
+    $native = Join-Path $Root "target\$($Triples[$Arch[0]])\release\archival_sync_uniffi.dll"
+    $generated = Join-Path $Windows 'ArchivalSync.Core\Generated'
+    Remove-Item $generated -Recurse -Force -ErrorAction SilentlyContinue
+    & $bindgen --library $native --out-dir $generated
+
+    if (-not $NoTests) {
+        Step 'dotnet test'
+        dotnet test (Join-Path $Windows 'ArchivalSync.Core.Tests') -c $Configuration
+    }
+
+    $iscc = $null
+    if (-not $NoInstaller) {
+        $iscc = Find-Tool 'ISCC.exe' @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+    }
+    $version = ([xml](Get-Content (Join-Path $Windows 'Directory.Build.props'))).Project.PropertyGroup.Version | Select-Object -First 1
+
+    foreach ($arch in $Arch) {
+        Step "dotnet publish ($arch)"
+        $release = Join-Path $Root "target\$($Triples[$arch])\release"
+        $out = Join-Path $Dist "$arch\app"
+        Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+        dotnet publish (Join-Path $Windows 'ArchivalSync.App') -c $Configuration -r $Rids[$arch] `
+            -p:Platform=$($Platforms[$arch]) -p:NativeDir=$release -o $out
+        Copy-Item (Join-Path $release 'archival_sync_explorer.dll') (Join-Path $Dist "$arch\archival_sync_explorer.dll") -Force
+        Sign @((Join-Path $out 'ArchivalSync.exe'), (Join-Path $out 'archival_sync_uniffi.dll'), (Join-Path $Dist "$arch\archival_sync_explorer.dll"))
+
+        if ($iscc) {
+            Step "installer ($arch)"
+            & $iscc /Q "/DArch=$arch" "/DVersion=$version" "/DAppDir=$out" `
+                "/DExplorerDll=$(Join-Path $Dist "$arch\archival_sync_explorer.dll")" "/DOutputDir=$Dist" `
+                (Join-Path $Windows 'installer\archival-sync.iss')
+            Sign @((Join-Path $Dist "ArchivalSync-$arch-setup.exe"))
+            Write-Host "    $(Join-Path $Dist "ArchivalSync-$arch-setup.exe")"
+        }
+    }
+}
+finally {
+    Pop-Location
+}

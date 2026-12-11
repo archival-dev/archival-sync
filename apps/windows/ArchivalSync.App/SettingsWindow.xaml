@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ArchivalSync.App.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:copy="using:ArchivalSync.App">
+    <Grid x:Name="Root">
+        <ScrollViewer>
+            <StackPanel Padding="24" Spacing="8" MaxWidth="720" HorizontalAlignment="Stretch">
+                <TextBlock Text="{copy:T Key=settings.title}" Style="{StaticResource TitleTextBlockStyle}" />
+
+                <TextBlock Text="{copy:T Key=settings.folders.title}" Style="{StaticResource SectionTitle}" />
+                <TextBlock x:Name="FoldersEmpty" Text="{copy:T Key=settings.folders.empty}" Visibility="Collapsed"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel x:Name="Folders" Spacing="4" />
+                <Button Content="{copy:T Key=settings.folders.add}" Click="OnAdd" Margin="0,4,0,0" />
+
+                <StackPanel x:Name="PlanSection" Spacing="6" Visibility="Collapsed">
+                    <TextBlock Text="{copy:T Key=settings.plan.title}" Style="{StaticResource SectionTitle}" />
+                    <TextBlock x:Name="PlanName" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="PlanUsage" TextWrapping="Wrap" />
+                    <TextBlock x:Name="PlanBill" TextWrapping="Wrap" />
+                    <InfoBar x:Name="PlanStanding" Severity="Warning" IsClosable="False" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

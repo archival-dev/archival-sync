@@ -85,6 +85,7 @@ our web interface and apps.
   macOS.
 - `apps/explorer` — the icon overlay handler that badges them in Explorer on
   Windows.
+- `apps/windows` — the native Windows app (WinUI 3) and its installer.
 
 ## The app and its hosts
 
@@ -190,6 +191,40 @@ Settings lists the synced folders, shows another one's network, adds a folder,
 and stops syncing one. A folder that is no longer synced keeps its files and its
 `.archival-sync`, has no badges, and can be added again as a folder that is
 already a member of a network. `npm run build` makes the installable app.
+
+## Windows app
+
+`apps/windows` is the native Windows app: C# and WinUI 3 over
+`archival-sync-uniffi`, unpackaged and self-contained, for Windows 10 1809 and
+later on x64 and ARM64. It starts with only a notification-area icon; the main
+window (Activity, Files, History) opens from it, by itself when no folder is set
+up, and when a revision of yours is replaced. Settings is a window of its own.
+The windows draw the brain's latest `State` and send it every action as an
+`Event`; they keep only what is being typed and where they are scrolled.
+
+```powershell
+./apps/windows/build.ps1               # x64 and ARM64
+./apps/windows/build.ps1 -Arch x64 -NoInstaller
+```
+
+`build.ps1` builds the Rust libraries, writes the C# bindings to
+`ArchivalSync.Core/Generated` with `uniffi-bindgen-cs` (the `archival-dev` fork,
+pinned by commit in the script), runs `ArchivalSync.Core.Tests`, publishes the
+app, and makes `apps/windows/dist/ArchivalSync-<arch>-setup.exe` with Inno
+Setup. It signs what it builds when `ARCHIVAL_SIGN_THUMBPRINT` names a
+code-signing certificate. A build needs Visual Studio's C++ tools (and their
+ARM64 tools for ARM64), the Windows SDK, the .NET 10 SDK, Rust with the
+`x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc` targets, NASM, CMake and
+Inno Setup 6.
+
+The installer is per-machine: it registers the Explorer overlay handler, starts
+the app at sign-in with `--background` (listed in Settings > Apps > Startup),
+and restarts Explorer so it loads the handlers. The app keeps the synced folders
+in `%APPDATA%\dev.archival.sync`, where the Tauri app keeps them, and serves the
+same badge pipe, so the two cannot run at once. Its words are
+`apps/ui/copy/en.json`, embedded in `ArchivalSync.Core`: XAML uses
+`{copy:T Key=…}` and code `Copy.T(key, …)`, and a test fails on any key the app
+names that the file lacks.
 
 ## File manager badges
 

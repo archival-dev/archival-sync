@@ -1,0 +1,38 @@
+# Builds the Windows app and its installers on the self-hosted Windows runner, which has the tools
+# apps/windows/README.md lists.
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "apps/windows/**"
+      - "apps/explorer/**"
+      - "apps/ui/copy/**"
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: [self-hosted, windows]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the binding crate
+        shell: pwsh
+        run: cargo test -p archival-sync-uniffi
+
+      - name: Build
+        shell: pwsh
+        env:
+          ARCHIVAL_SIGN_THUMBPRINT: ${{ secrets.ARCHIVAL_SIGN_THUMBPRINT }}
+        run: ./apps/windows/build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: apps/windows/dist/*-setup.exe
+          if-no-files-found: error

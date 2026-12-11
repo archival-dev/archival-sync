@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ArchivalSync.App.Views.SetupView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:copy="using:ArchivalSync.App">
+    <ScrollViewer>
+        <StackPanel MaxWidth="560" Padding="24" Spacing="8" HorizontalAlignment="Left">
+            <TextBlock Text="{copy:T Key=setup.title}" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="{copy:T Key=setup.intro}" Style="{StaticResource BodyTextBlockStyle}" />
+            <HyperlinkButton x:Name="FoldersLink" Content="{copy:T Key=setup.folders}" Click="OnFolders" Padding="0" />
+
+            <TextBlock Text="{copy:T Key=setup.folder.title}" Style="{StaticResource SectionTitle}" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ChosenText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="ChooseButton" Grid.Column="1" Content="{copy:T Key=setup.folder.choose}" Click="OnChoose" />
+            </Grid>
+
+            <StackPanel x:Name="BucketForm" Spacing="8">
+                <TextBlock Text="{copy:T Key=setup.bucket.title}" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{copy:T Key=setup.bucket.intro}" Style="{StaticResource BodyTextBlockStyle}" />
+                <TextBox x:Name="Endpoint" Header="{copy:T Key=connect.endpoint}" InputScope="Url" TextChanged="OnTyped" />
+                <TextBox x:Name="Region" Header="{copy:T Key=connect.region}" TextChanged="OnTyped" />
+                <TextBox x:Name="BucketName" Header="{copy:T Key=connect.bucket}" TextChanged="OnTyped" />
+                <TextBox x:Name="Prefix" Header="{copy:T Key=connect.prefix}" />
+                <TextBox x:Name="AccessKeyId" Header="{copy:T Key=connect.access-key-id}" TextChanged="OnTyped" />
+                <PasswordBox x:Name="SecretAccessKey" Header="{copy:T Key=connect.secret-access-key}" PasswordChanged="OnTyped" />
+                <TextBox x:Name="BucketMachine" Header="{copy:T Key=setup.name.label}" TextChanged="OnTyped" />
+                <TextBox x:Name="User" Header="{copy:T Key=setup.user.label}" TextChanged="OnTyped" />
+                <Button x:Name="ConnectButton" Style="{StaticResource AccentButtonStyle}" Click="OnConnect" Margin="0,8,0,0" />
+            </StackPanel>
+
+            <StackPanel x:Name="JoinForm" Spacing="8">
+                <TextBlock Text="{copy:T Key=setup.join.title}" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{copy:T Key=setup.join.intro}" Style="{StaticResource BodyTextBlockStyle}" />
+                <TextBox x:Name="JoinMachine" Header="{copy:T Key=setup.name.label}" TextChanged="OnTyped" />
+                <Button x:Name="JoinButton" Style="{StaticResource AccentButtonStyle}" Click="OnJoin" Margin="0,8,0,0" />
+            </StackPanel>
+
+            <TextBlock Text="{copy:T Key=setup.open.title}" Style="{StaticResource SectionTitle}" />
+            <TextBlock Text="{copy:T Key=setup.open.intro}" Style="{StaticResource BodyTextBlockStyle}" />
+            <Button x:Name="OpenButton" Content="{copy:T Key=setup.open}" Click="OnOpen" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

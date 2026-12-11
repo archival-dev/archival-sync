@@ -50,10 +50,14 @@ impl Folder {
     /// `on`.
     pub async fn watch(&self, mut on: impl FnMut(Watched)) -> Result<()> {
         let (events, mut changed) = mpsc::unbounded_channel();
-        let state_dir = self.client.root().canonicalize()?.join(STATE_DIR);
+        // `notify` reports paths under the path watched, which on Windows lacks the `\\?\` prefix
+        // `canonicalize` adds, so the state directory is matched both ways.
+        let root = self.client.root();
+        let state_dirs = [root.join(STATE_DIR), root.canonicalize()?.join(STATE_DIR)];
+        let outside = move |path: &Path| !state_dirs.iter().any(|dir| path.starts_with(dir));
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                if event.is_ok_and(|e| e.paths.iter().any(|p| !p.starts_with(&state_dir))) {
+                if event.is_ok_and(|e| e.paths.iter().any(|p| outside(p))) {
                     let _ = events.send(());
                 }
             })

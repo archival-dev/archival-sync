@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ArchivalSync.App.Views.HistoryView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:copy="using:ArchivalSync.App"
+    xmlns:views="using:ArchivalSync.App.Views"
+    SizeChanged="OnSizeChanged">
+    <Grid Padding="16,0,16,16" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="{copy:T Key=graph.title}" Style="{StaticResource TitleTextBlockStyle}" Margin="0,8,0,0" />
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <BreadcrumbBar x:Name="Crumbs" ItemClicked="OnCrumb" />
+            <HyperlinkButton Grid.Column="1" Content="{copy:T Key=graph.browse}" Click="OnBrowse" />
+        </Grid>
+        <ItemsControl x:Name="Legend" Grid.Row="2">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="16" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+
+        <Grid x:Name="Body" Grid.Row="3" ColumnSpacing="16" RowSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="PaneColumn" Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition x:Name="PaneRow" Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="Empty" Text="{copy:T Key=graph.empty}" Visibility="Collapsed"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <ListView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelected">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="MinHeight" Value="36" />
+                        <Setter Property="Height" Value="36" />
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="views:HistoryRowItem">
+                        <Grid Height="36" ColumnSpacing="12" Background="{x:Bind Band}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <views:GraphCell Row="{x:Bind Row}" Width="{x:Bind GraphWidth}" Margin="8,0,0,0" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind When}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Machine}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind User}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Text="{x:Bind Kind}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="4" Text="{x:Bind Detail}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <ItemsControl Grid.Column="5" ItemsSource="{x:Bind Pills}" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Border Style="{StaticResource Pill}">
+                                            <TextBlock Text="{x:Bind}" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!-- The selected version: beside the list, or below it when the window is narrow. -->
+            <Border x:Name="Pane" Grid.Column="1" Width="320" Padding="16" CornerRadius="8" Visibility="Collapsed"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <ScrollViewer>
+                    <StackPanel Spacing="8">
+                        <Grid>
+                            <TextBlock Text="{copy:T Key=revision.title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <HyperlinkButton HorizontalAlignment="Right" Content="{copy:T Key=revision.close}" Click="OnClose" />
+                        </Grid>
+                        <Grid x:Name="Facts" ColumnSpacing="12" RowSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                <RowDefinition /><RowDefinition /><RowDefinition />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{copy:T Key=revision.path}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="1" Text="{copy:T Key=revision.id}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="2" Text="{copy:T Key=revision.time}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="3" Text="{copy:T Key=revision.machine}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="4" Text="{copy:T Key=revision.user}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="5" Text="{copy:T Key=revision.kind}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Row="6" Text="{copy:T Key=revision.size}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="PathText" Grid.Row="0" Grid.Column="1" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            <TextBlock x:Name="IdText" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" FontFamily="Consolas" IsTextSelectionEnabled="True" />
+                            <TextBlock x:Name="TimeText" Grid.Row="2" Grid.Column="1" />
+                            <TextBlock x:Name="MachineText" Grid.Row="3" Grid.Column="1" />
+                            <TextBlock x:Name="UserText" Grid.Row="4" Grid.Column="1" />
+                            <TextBlock x:Name="KindText" Grid.Row="5" Grid.Column="1" />
+                            <TextBlock x:Name="SizeText" Grid.Row="6" Grid.Column="1" />
+                        </Grid>
+                        <HyperlinkButton Content="{copy:T Key=revision.browse}" Click="OnBrowseRevision" Padding="0" />
+                        <Button x:Name="DownloadButton" Content="{copy:T Key=revision.download}" Click="OnDownload" HorizontalAlignment="Stretch" />
+                        <Button x:Name="CheckOutButton" Content="{copy:T Key=revision.check-out}" Click="OnCheckOut" HorizontalAlignment="Stretch" />
+                        <Button x:Name="ReturnButton" Content="{copy:T Key=revision.return}" Click="OnReturn" HorizontalAlignment="Stretch" />
+                        <Button x:Name="PromoteButton" Content="{copy:T Key=revision.promote}" Click="OnPromote" HorizontalAlignment="Stretch" />
+                        <Button x:Name="ResetButton" Content="{copy:T Key=revision.reset}" Click="OnReset" HorizontalAlignment="Stretch" />
+                        <Button x:Name="ResetFolderButton" Content="{copy:T Key=revision.reset-folder}" Click="OnResetFolder" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

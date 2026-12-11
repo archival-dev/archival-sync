@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Company>Fuck Billionaires, LLC</Company>
+    <Product>Archival Sync</Product>
+    <Copyright>Fuck Billionaires, LLC</Copyright>
+    <Version>0.1.0</Version>
+    <!-- SourceLink rejects this repository's SHA-256 commit ids. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <!-- The repository root, for files shared with the other apps. -->
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</RepoRoot>
+    <!-- Where build.ps1 puts archival_sync_uniffi.dll for the architecture being built. -->
+    <NativeDir Condition="'$(NativeDir)' == ''">$(RepoRoot)\target\release</NativeDir>
+  </PropertyGroup>
+</Project>

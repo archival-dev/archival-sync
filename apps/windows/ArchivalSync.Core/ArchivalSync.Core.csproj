@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the windows draw, without WinUI: the generated bindings, copy, screen rules, graph
+       geometry and formatting. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ArchivalSync.Core</RootNamespace>
+    <!-- The generated bindings marshal through pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Generated code: missing XML docs and unused fields. -->
+    <NoWarn>$(NoWarn);CS1591;CS0169;CS0414;CS8981</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(RepoRoot)\apps\ui\copy\en.json" Link="en.json" LogicalName="en.json" />
+  </ItemGroup>
+</Project>

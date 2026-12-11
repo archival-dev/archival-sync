@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ArchivalSync.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:copy="using:ArchivalSync.App"
+    xmlns:views="using:ArchivalSync.App.Views">
+    <Grid x:Name="Root">
+        <NavigationView
+            x:Name="Nav"
+            PaneDisplayMode="Top"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="True"
+            SelectionFollowsFocus="Disabled"
+            ItemInvoked="OnItemInvoked">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="ActivityItem" Content="{copy:T Key=nav.activity}" Tag="activity">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Clock" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="FilesItem" Content="{copy:T Key=nav.browser}" Tag="browser">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Folder" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="HistoryItem" Content="{copy:T Key=nav.graph}" Tag="graph">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Sync status, actions, main's hash and progress. -->
+                <Grid x:Name="Commands" Padding="16,8,16,4" ColumnSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SyncedText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Style="{StaticResource BodyTextBlockStyle}" />
+                    <TextBlock x:Name="MainHash" Grid.Column="1" VerticalAlignment="Center" FontFamily="Consolas"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button x:Name="SyncButton" Grid.Column="2" Content="{copy:T Key=nav.sync-now}" Click="OnSync" />
+                    <Button Grid.Column="3" Content="{copy:T Key=nav.refresh}" Click="OnRefresh" />
+                    <ProgressBar x:Name="Progress" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,0"
+                                 Visibility="Collapsed" Maximum="1" />
+                </Grid>
+
+                <!-- The notice, then a warning for each replaced revision. -->
+                <StackPanel x:Name="Bars" Grid.Row="1" Padding="16,4" Spacing="4">
+                    <InfoBar x:Name="NoticeBar" Severity="Error" IsOpen="False" IsClosable="True"
+                             CloseButtonClick="OnNoticeClosed" />
+                    <StackPanel x:Name="ReplacedBars" Spacing="4" />
+                </StackPanel>
+
+                <ContentControl x:Name="PageHost" Grid.Row="2" HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch" />
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

@@ -1,0 +1,7 @@
+# Written by build.ps1 from the Rust library.
+ArchivalSync.Core/Generated/
+bin/
+obj/
+dist/
+*.user
+.vs/

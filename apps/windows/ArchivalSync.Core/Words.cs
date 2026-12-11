@@ -1,0 +1,95 @@
+using ArchivalSync.Model;
+using ArchivalSync.Model.History;
+
+namespace ArchivalSync.Core;
+
+/// <summary>The copy for the codes in a state, as the web UI's views choose it.</summary>
+public static class Words
+{
+    public static string Kind(Kind kind) => Copy.T($"kind.{Copy.Kebab(kind.ToString())}");
+
+    public static string Notice(NoticeKind kind) => Copy.T($"notice.{Copy.Kebab(kind.ToString())}");
+
+    /// <summary>How a synced folder last synced; empty before it has.</summary>
+    public static string Synced(Synced synced) =>
+        synced.Removed ? Copy.T("nav.removed")
+        : synced.Error is not null ? Copy.T("nav.sync-failed")
+        : synced.AtMs is { } at ? Copy.T("nav.synced", ("time", Format.Time(at)))
+        : "";
+
+    public static string Replaced(Replaced replaced)
+    {
+        var how = replaced.Kind switch
+        {
+            Model.History.Kind.Reset => "reset",
+            Model.History.Kind.Promote => "promote",
+            _ => "edit",
+        };
+        return Copy.T($"replaced.{how}", ("user", replaced.User), ("path", replaced.Path));
+    }
+
+    /// <summary>The question a confirmation asks.</summary>
+    public static string Question(Confirmation confirming) => confirming switch
+    {
+        Confirmation.Reset c => Copy.T("confirm.reset", ("path", c.Path)),
+        Confirmation.Promote c => Copy.T("confirm.promote", ("path", c.Path)),
+        Confirmation.ResetFolder c => Copy.T("confirm.reset-folder", ("path", c.Path)),
+        Confirmation.RemoveFolder c => Copy.T("confirm.remove-folder", ("path", c.Path)),
+        Confirmation.RemoveMember c => Copy.T("confirm.remove-member", ("email", c.Email)),
+        Confirmation.RevokeDevice c => Copy.T("confirm.revoke-device", ("name", c.Name)),
+        Confirmation.DeleteNetwork c => Copy.T("confirm.delete-network", ("name", c.Name)),
+        Confirmation.LeaveNetwork c => Copy.T("confirm.leave-network", ("name", c.Name)),
+        Confirmation.OfferNetwork c => Copy.T("confirm.offer-network", ("email", c.Email)),
+        Confirmation.AcceptNetwork c => Copy.T("confirm.accept-network", ("name", c.Name)),
+        Confirmation.DeleteAccount => Copy.T("confirm.delete-account"),
+        _ => "",
+    };
+
+    /// <summary>What the person types before a confirmation goes ahead, where it asks for that.</summary>
+    public static string? Typed(Confirmation confirming) =>
+        confirming is Confirmation.DeleteNetwork network ? network.Name : null;
+
+    /// <summary>The badges a history row carries.</summary>
+    public static IReadOnlyList<string> Pills(State state, Graph graph, Node node)
+    {
+        var pills = new List<string>();
+        if (node.Head) pills.Add(Copy.T("graph.badge.head"));
+        if (node.Tip) pills.Add(Copy.T("graph.badge.unmerged"));
+        if (node.Detached) pills.Add(Copy.T("graph.badge.detached"));
+        if (!graph.Folder && state.Pins is { } pins && pins.TryGetValue(graph.Path, out var held) && held == node.Id)
+        {
+            pills.Add(Copy.T("graph.badge.checked-out"));
+        }
+        return pills;
+    }
+
+    /// <summary>What a history row says beside its kind: files changed, a size, or deleted.</summary>
+    public static string RowDetail(Graph graph, Node node) =>
+        graph.Folder ? Copy.T("graph.row.files", ("count", node.Paths))
+        : node.Size is { } size ? Format.Bytes(size)
+        : Copy.T("graph.row.deleted");
+
+    /// <summary>The lines of "Plan and storage": name, usage, bill (paid plans), standing (when not ok).</summary>
+    public static (string Name, string Usage, string? Bill, string? Standing) Plan(Billing billing)
+    {
+        var paid = billing.Plan == Model.Plan.Paid;
+        var stored = Format.Bytes(billing.Bytes);
+        var total = Format.Money(billing.BillCents);
+        var name = Copy.T($"settings.plan.{Copy.Kebab(billing.Plan.ToString())}");
+        var usage = paid
+            ? Copy.T("settings.plan.usage.paid", ("stored", stored), ("included", Format.Bytes(billing.IncludedBytes)))
+            : Copy.T("settings.plan.usage.free", ("stored", stored), ("limit", Format.Bytes(billing.FreeBytes)));
+        string? bill = null;
+        if (paid)
+        {
+            bill = billing.ExtraBlocks == 0
+                ? Copy.T("settings.plan.bill", ("total", total))
+                : Copy.T("settings.plan.bill.extra", ("total", total), ("blocks", billing.ExtraBlocks),
+                    ("size", Format.Bytes(billing.BlockBytes)));
+        }
+        var standing = billing.Standing == Model.Standing.Ok
+            ? null
+            : Copy.T($"settings.plan.standing.{Copy.Kebab(billing.Standing.ToString())}");
+        return (name, usage, bill, standing);
+    }
+}
