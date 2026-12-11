@@ -122,6 +122,24 @@ async fn every_path_in_the_folder_has_a_status_and_the_host_hears_each_change() 
     status(&scan, FileStatus::Synced).await;
     assert_eq!(heard(&scan), both);
 
+    app.send(Event::ShowPath {
+        path: file.display().to_string(),
+    })
+    .await;
+    let state = app.state();
+    assert_eq!(
+        state.route,
+        Route::Graph {
+            path: "takes/mix.bin".into(),
+            node: None
+        }
+    );
+    assert_eq!(
+        state.folder.unwrap().path,
+        Some(studio.display().to_string())
+    );
+    assert!(!state.graph.unwrap().nodes.is_empty());
+
     assert_eq!(app.state().folder.unwrap().badges, None);
     app.send(Event::Badges { on: false }).await;
     assert_eq!(app.state().folder.unwrap().badges, Some(false));

@@ -202,7 +202,7 @@ badge it:
 A folder has the least settled status of anything in it. Nothing in a folder
 has a status while its network cannot be reached; any other failed sync, a
 network whose owner's plan does not let it sync included, is `error`. In
-Finder, the menu of anything in a synced folder has an item that opens the app. The app works the
+Finder, the menu of anything in a synced folder has an item that opens its history in the app. The app works the
 statuses out (`App::file_status`, `Host::statuses_changed`); the desktop app
 serves them to the extensions with `archival-sync-badges`, whose `lib.rs`
 describes the messages.

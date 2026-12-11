@@ -123,7 +123,7 @@
   "badge.waiting": "Waiting to update",
   "badge.checked-out": "Checked out",
   "badge.error": "Sync failed",
-  "badge.open": "Open Archival Sync",
+  "badge.open": "Open in Archival Sync",
   "tray.open": "Open Archival Sync",
   "tray.sync": "Sync now",
   "tray.quit": "Quit",

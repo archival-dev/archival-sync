@@ -197,6 +197,20 @@ impl<H: Host> App<H> {
                     self.fail(NoticeKind::LoadFailed, error);
                 }
             }
+            Event::ShowPath { path } => {
+                let found = {
+                    let folders = self.folders.lock().unwrap();
+                    let path = Path::new(&path);
+                    let within = |kept: &Kept| Some((kept.root.clone(), kept.key(path)?));
+                    folders.iter().find_map(within)
+                };
+                if let Some((root, path)) = found {
+                    self.update(|state| state.route = Route::Graph { path, node: None });
+                    if let Err(error) = self.show_folder(&root).await {
+                        self.fail(NoticeKind::LoadFailed, error);
+                    }
+                }
+            }
             Event::RemoveFolder { path } => self.confirm(Confirmation::RemoveFolder { path }),
             Event::SyncNow => {
                 let folders: Vec<Arc<SyncedFolder>> = {

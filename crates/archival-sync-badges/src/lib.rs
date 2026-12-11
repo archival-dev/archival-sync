@@ -4,8 +4,8 @@
 //! answered `status\t<status>\t<path>`, where the status is [`NONE`] for a path that has none.
 //! It sends `roots` and is answered `roots` and a field for each synced folder's path. After it
 //! sends `watch` it is sent the roots now and whenever they change, and a status line for every
-//! path whose status changes. It sends `show\t<path>` to have the app show itself to the person,
-//! who asked about that path; nothing answers it.
+//! path whose status changes. It sends `show\t<path>` to have the app show that path's history
+//! to the person; nothing answers it.
 //!
 //! The app listens on a Unix socket the host chooses, or on Windows on the pipe [`pipe`] names.
 

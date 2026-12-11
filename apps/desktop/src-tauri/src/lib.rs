@@ -221,12 +221,22 @@ pub fn run() {
             let asked: Arc<OnceLock<Weak<App<Desktop>>>> = Arc::default();
             let answering = asked.clone();
             let shown = handle.clone();
+            let showing = asked.clone();
             let badges = Badges::new(
                 move |path| {
                     let brain = answering.get()?.upgrade()?;
                     brain.file_status(path).map(FileStatus::as_str)
                 },
-                move |_| show(&shown),
+                move |path| {
+                    show(&shown);
+                    let brain = showing.get().and_then(Weak::upgrade);
+                    let path = path.display().to_string();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(brain) = brain {
+                            brain.send(Event::ShowPath { path }).await;
+                        }
+                    });
+                },
             );
             let brain: Brain = App::new(Desktop {
                 app: handle.clone(),

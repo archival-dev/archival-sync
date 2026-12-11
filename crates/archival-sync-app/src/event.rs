@@ -53,6 +53,10 @@ pub enum Event {
     ShowFolder {
         path: String,
     },
+    /// Show the history of the file or folder at an absolute path in a synced folder.
+    ShowPath {
+        path: String,
+    },
     /// Stop syncing a folder and forget it, once confirmed. What is in it stays.
     RemoveFolder {
         path: String,

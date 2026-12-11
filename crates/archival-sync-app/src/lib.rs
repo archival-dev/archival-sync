@@ -130,6 +130,7 @@ impl<H: Host> App<H> {
             | Event::ConnectBucket { .. }
             | Event::JoinNetwork { .. }
             | Event::ShowFolder { .. }
+            | Event::ShowPath { .. }
             | Event::RemoveFolder { .. }
             | Event::SyncNow
             | Event::DismissReplaced { .. }

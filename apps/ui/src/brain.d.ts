@@ -573,6 +573,14 @@ export type Event = ({
 } | {
 
     /**
+     * Show the history of the file or folder at an absolute path in a synced folder.
+     */
+    "ShowPath": {
+        "path": string;
+    };
+} | {
+
+    /**
      * Stop syncing a folder and forget it, once confirmed. What is in it stays.
      */
     "RemoveFolder": {
