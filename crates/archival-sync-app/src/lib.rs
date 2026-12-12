@@ -353,13 +353,13 @@ mod export_types {
     fn run() {
         let mut definitions = Vec::new();
         let options = DefinitionFileOptions {
-            header: Some("// Generated from crates/archival-sync-app by `npm run gen-types`.\n"),
+            header: Some("// Generated from crates/archival-sync-app by its `typescript` feature.\n"),
             root_namespace: None,
         };
         write_definition_file::<_, (State, Event)>(&mut definitions, options).unwrap();
-        let path = "../../apps/ui/src/brain.d.ts";
-        if !std::fs::read(path).is_ok_and(|existing| existing == definitions) {
-            std::fs::write(path, definitions).unwrap();
+        let path = std::env::var("ARCHIVAL_SYNC_TYPES").expect("ARCHIVAL_SYNC_TYPES names the file to write");
+        if !std::fs::read(&path).is_ok_and(|existing| existing == definitions) {
+            std::fs::write(&path, definitions).unwrap();
         }
     }
 }

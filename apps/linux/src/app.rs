@@ -1,4 +1,5 @@
 use crate::{
+    badges,
     host::{LinuxHost, ToUi},
     tray,
     window::Ui,
@@ -6,11 +7,10 @@ use crate::{
 use adw::prelude::*;
 use archival_sync_app::{App, Event, Route, State};
 use gtk::{gio, glib};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 
 pub const ID: &str = "dev.archival.sync";
 
-type Action = (&'static str, &'static str, fn(&Ctx));
 type Started = Rc<RefCell<Option<(Rc<Ui>, bool)>>>;
 
 /// The full name of one of the application's actions.
@@ -61,8 +61,12 @@ fn deliver(app: &adw::Application, ui: &Ui, message: ToUi) {
             let parent = ui.window.is_visible().then(|| ui.window.clone());
             gtk::UriLauncher::new(&url).launch(parent.as_ref(), gio::Cancellable::NONE, |_| {});
         }
-        ToUi::Show => ui.window.present(),
-        ToUi::Sync => ui.ctx.send(Event::SyncNow),
+        ToUi::Show => ui.present(),
+        ToUi::ShowPath(path) => {
+            ui.present();
+            ui.ctx.send(Event::ShowPath { path });
+        }
+        ToUi::Settings => ui.show_settings(),
         ToUi::Quit => app.quit(),
     }
 }
@@ -74,11 +78,16 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
         .build()
         .expect("the runtime failed to start");
     let (to_ui, from_brain) = async_channel::unbounded();
+    let asked = badges::Brain::default();
+    let badges = badges::server(asked.clone(), to_ui.clone());
     let brain = App::new(LinuxHost {
         ui: to_ui.clone(),
         config: glib::user_config_dir().join(ID),
+        badges: badges.clone(),
     });
+    let _ = asked.set(Arc::downgrade(&brain));
     runtime.block_on(brain.start());
+    runtime.spawn(badges::serve(badges));
     let icon = runtime.block_on(tray::spawn(to_ui));
     let set_up = brain.state().folder.is_some_and(|f| !f.folders.is_empty());
     let hidden = icon.is_some() && set_up;
@@ -91,25 +100,21 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
         }),
         state: Rc::default(),
     };
-    let ui = Rc::new(Ui::new(app, ctx.clone()));
+    ctx.send(Event::Badges {
+        on: badges::extension_installed(),
+    });
+    let ui = Rc::new(Ui::new(app, ctx));
 
-    let actions: [Action; 3] = [
-        ("sync", "", |ctx| ctx.send(Event::SyncNow)),
-        ("refresh", "<Control>r", |ctx| ctx.send(Event::Refresh)),
-        ("settings", "<Control>comma", |ctx| ctx.go(Route::Settings)),
-    ];
-    for (name, accel, run) in actions {
-        let simple = gio::SimpleAction::new(name, None);
-        let ctx = ctx.clone();
-        simple.connect_activate(move |_, _| run(&ctx));
-        app.add_action(&simple);
-        app.set_accels_for_action(&action(name), &[accel]);
-    }
+    let settings = gio::SimpleAction::new("settings", None);
+    let showing = ui.clone();
+    settings.connect_activate(move |_, _| showing.show_settings());
     let quit = gio::SimpleAction::new("quit", None);
     let quitting = app.clone();
     quit.connect_activate(move |_, _| quitting.quit());
-    app.add_action(&quit);
-    app.set_accels_for_action(&action("quit"), &["<Control>q"]);
+    for (simple, accel) in [(settings, "<Control>comma"), (quit, "<Control>q")] {
+        app.set_accels_for_action(&action(&simple.name()), &[accel]);
+        app.add_action(&simple);
+    }
 
     let drawing = ui.clone();
     let running = app.clone();
@@ -163,7 +168,7 @@ pub fn run() -> glib::ExitCode {
     app.connect_activate(move |_| {
         if let Some((ui, hidden)) = started.borrow_mut().as_mut() {
             if !std::mem::take(hidden) {
-                ui.window.present();
+                ui.present();
             }
         }
     });

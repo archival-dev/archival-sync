@@ -56,7 +56,7 @@ struct ActivityView: View {
                 .frame(width: 80, alignment: .leading)
             Text(change.size.map(Format.bytes) ?? Copy.activityChangeDeleted)
                 .frame(width: 80, alignment: .trailing)
-            Text(Copy.activityChangeAdded(size: Format.bytes(change.newBytes)))
+            Text(change.newBytes > 0 ? Copy.activityChangeAdded(size: Format.bytes(change.newBytes)) : "")
                 .frame(width: 80, alignment: .trailing)
             Text(Format.time(change.timeMs))
                 .frame(width: 160, alignment: .trailing)

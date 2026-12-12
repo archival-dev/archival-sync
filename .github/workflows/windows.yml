@@ -9,7 +9,7 @@ on:
     paths:
       - "apps/windows/**"
       - "apps/explorer/**"
-      - "apps/ui/copy/**"
+      - "copy/**"
       - "crates/**"
       - "Cargo.lock"
       - ".github/workflows/windows.yml"

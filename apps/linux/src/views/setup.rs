@@ -1,11 +1,11 @@
 use super::button;
 use crate::{app::Ctx, copy::t};
 use adw::prelude::*;
-use archival_sync_app::{Bucket, Event, Route, State};
+use archival_sync_app::{Bucket, Event, State};
+use gtk::glib;
 
 pub struct Setup {
     pub root: adw::PreferencesPage,
-    folders: gtk::Button,
     chosen: adw::ActionRow,
     choose: gtk::Button,
     bucket: adw::PreferencesGroup,
@@ -17,17 +17,28 @@ pub struct Setup {
     secret: adw::PasswordEntryRow,
 }
 
-fn group(title: &str, description: &str) -> adw::PreferencesGroup {
-    adw::PreferencesGroup::builder()
-        .title(t(title))
-        .description(t(description))
-        .build()
+fn group(title: &str) -> adw::PreferencesGroup {
+    adw::PreferencesGroup::builder().title(t(title)).build()
 }
 
 fn entry(group: &adw::PreferencesGroup, key: &str) -> adw::EntryRow {
     let row = adw::EntryRow::builder().title(t(key)).build();
     group.add(&row);
     row
+}
+
+fn machine_name(group: &adw::PreferencesGroup) -> adw::EntryRow {
+    let row = entry(group, "setup.name.label");
+    row.set_text(&glib::host_name());
+    row
+}
+
+/// The person's name, or the one they log in with where the system has no other.
+fn user_name() -> String {
+    let name = glib::real_name();
+    let named = !name.is_empty() && name != "Unknown";
+    let name = if named { name } else { glib::user_name() };
+    name.to_string_lossy().into_owned()
 }
 
 fn submit(group: &adw::PreferencesGroup, key: &str) -> gtk::Button {
@@ -42,9 +53,7 @@ impl Setup {
     pub fn new(ctx: &Ctx) -> Self {
         let root = adw::PreferencesPage::new();
 
-        let folder = group("setup.title", "setup.intro");
-        let folders = button("setup.folders", &["flat"]);
-        folder.set_header_suffix(Some(&folders));
+        let folder = group("setup.title");
         let chosen = adw::ActionRow::builder().use_markup(false).build();
         chosen.add_css_class("property");
         chosen.set_title(&t("setup.folder.title"));
@@ -53,7 +62,7 @@ impl Setup {
         folder.add(&chosen);
         root.add(&folder);
 
-        let bucket = group("setup.bucket.title", "setup.bucket.intro");
+        let bucket = group("setup.bucket.title");
         let endpoint = entry(&bucket, "connect.endpoint");
         let region = entry(&bucket, "connect.region");
         let name = entry(&bucket, "connect.bucket");
@@ -63,13 +72,15 @@ impl Setup {
             .title(t("connect.secret-access-key"))
             .build();
         bucket.add(&secret_access_key);
-        let machine = entry(&bucket, "setup.name.label");
+        let machine = machine_name(&bucket);
         let user = entry(&bucket, "setup.user.label");
+        user.set_text(&user_name());
         let connect = submit(&bucket, "setup.bucket.submit");
         root.add(&bucket);
 
-        let join = group("setup.join.title", "setup.join.intro");
-        let joining = entry(&join, "setup.name.label");
+        let join = group("setup.join.title");
+        join.set_description(Some(&t("setup.join.intro")));
+        let joining = machine_name(&join);
         let continue_in_browser = submit(&join, "setup.join");
         let cancel = button("confirm.cancel", &["pill"]);
         cancel.set_halign(gtk::Align::Center);
@@ -77,14 +88,12 @@ impl Setup {
         join.add(&cancel);
         root.add(&join);
 
-        let already = group("setup.open.title", "setup.open.intro");
+        let already = group("setup.open.title");
         let open = button("setup.open", &[]);
         already.set_header_suffix(Some(&open));
         root.add(&already);
 
         let secret = secret_access_key.clone();
-        let sending = ctx.clone();
-        folders.connect_clicked(move |_| sending.go(Route::Settings));
         let sending = ctx.clone();
         choose.connect_clicked(move |_| sending.send(Event::ChooseFolder));
         let sending = ctx.clone();
@@ -117,7 +126,6 @@ impl Setup {
 
         Setup {
             root,
-            folders,
             chosen,
             choose,
             bucket,
@@ -139,7 +147,6 @@ impl Setup {
             return;
         };
         let ready = folder.chosen.is_some() && !folder.setting_up;
-        self.folders.set_visible(!folder.folders.is_empty());
         self.chosen.set_subtitle(
             &folder
                 .chosen

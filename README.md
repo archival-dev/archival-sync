@@ -78,14 +78,14 @@ our web interface and apps.
   app for the status of paths, and the app's end of it.
 - `crates/archival-sync-uniffi` — the app for the SwiftUI and WinUI hosts,
   through UniFFI.
-- `apps/ui` — the UI, as views of the app's state.
-- `apps/desktop` — the host that runs the app in a tray icon and a window that
-  shows the UI.
+- `apps/macos` — the macOS app (SwiftUI).
+- `apps/windows` — the Windows app (WinUI 3) and its installer.
+- `apps/linux` — the Linux app (GTK 4 and libadwaita).
 - `apps/finder` — the Finder Sync extension that badges synced folders on
   macOS.
 - `apps/explorer` — the icon overlay handler that badges them in Explorer on
   Windows.
-- `apps/windows` — the native Windows app (WinUI 3) and its installer.
+- `copy/en.json` — every string the apps show.
 
 ## The app and its hosts
 
@@ -103,8 +103,9 @@ both:
   enrolls the machine with the service; without, the app signs in and shows the
   account's networks, members and devices.
 - `wasm` — the bindings a browser page drives the app through.
-- `typescript` — `npm run gen-types` in `apps/ui` writes `State` and `Event` to
-  `src/brain.d.ts`.
+- `typescript` — `cargo test -p archival-sync-app --features typescript,folder
+  --lib export_types` writes `State` and `Event` as TypeScript to the file
+  `ARCHIVAL_SYNC_TYPES` names.
 - `uniffi` — `State`, `Event` and what they hold as UniFFI types, which
   `crates/archival-sync-uniffi` exports to the Swift and C# apps.
 
@@ -173,24 +174,31 @@ any two machines with the same commits agree on main.
   refuses it credentials, and shows that it is no longer in the network. Its
   files stay, and so does what it had pushed.
 
-## Desktop app
+## Desktop apps
+
+Each platform has its own app, and all three draw the same `State` and send the
+same `Event`s. The app lives in the menu bar on macOS and the system tray on
+Windows and Linux, and keeps any number of folders synced, each with its own
+network. Its window, which shows one folder's network at a time, opens by itself
+only while no folder is set up. Setup asks for a folder, then either connects it
+to a bucket (storing the access key in the folder's `.archival-sync`) or opens a
+folder that is already a member of a network. A folder cannot be a synced
+folder, be inside one, or hold one.
+
+Settings is a window of its own. It lists the synced folders, shows another
+one's network, adds a folder, and stops syncing one. A folder that is no longer
+synced keeps its files and its `.archival-sync`, has no badges, and can be added
+again as a folder that is already a member of a network.
+
+## macOS app
+
+`apps/macos` is the macOS app: SwiftUI over `archival-sync-uniffi`, with the
+Finder extension in `Contents/PlugIns`. `apps/macos/README.md` covers its build,
+release and configuration.
 
 ```bash
-cd apps/desktop && npm install && npm run dev
+./apps/macos/build.sh
 ```
-
-The app lives in the menu bar on macOS and the system tray on Windows and Linux,
-with no dock or taskbar entry, and keeps any number of folders synced, each with
-its own network. Its window, which shows one folder's network at a time, opens
-from the tray menu, and by itself only while no folder is set up. Setup asks for
-a folder, then either connects it to a bucket (storing the access key in the
-folder's `.archival-sync`) or opens a folder that is already a member of a
-network. A folder cannot be a synced folder, be inside one, or hold one.
-
-Settings lists the synced folders, shows another one's network, adds a folder,
-and stops syncing one. A folder that is no longer synced keeps its files and its
-`.archival-sync`, has no badges, and can be added again as a folder that is
-already a member of a network. `npm run build` makes the installable app.
 
 ## Windows app
 
@@ -220,11 +228,10 @@ Inno Setup 6.
 The installer is per-machine: it registers the Explorer overlay handler, starts
 the app at sign-in with `--background` (listed in Settings > Apps > Startup),
 and restarts Explorer so it loads the handlers. The app keeps the synced folders
-in `%APPDATA%\dev.archival.sync`, where the Tauri app keeps them, and serves the
-same badge pipe, so the two cannot run at once. Its words are
-`apps/ui/copy/en.json`, embedded in `ArchivalSync.Core`: XAML uses
+in `%APPDATA%\dev.archival.sync`. Its words are `copy/en.json`, embedded in `ArchivalSync.Core`: XAML uses
 `{copy:T Key=…}` and code `Copy.T(key, …)`, and a test fails on any key the app
 names that the file lacks.
+
 ## Linux app
 
 `apps/linux` is the app for Linux: GTK 4 and libadwaita widgets that draw each
@@ -241,8 +248,16 @@ It shows a status icon where the desktop has a StatusNotifierItem host (KDE
 Plasma, XFCE, and GNOME with the AppIndicator extension) and then starts without
 a window once a folder is set up. Elsewhere it opens its window when launched,
 keeps syncing after the window is closed, and opens the window again when
-launched again. Settings is its own window, opened from the window's menu. The
-Flatpak has access to the home folder, because a folder is watched in place.
+launched again. The window refreshes when it is shown and every 15 seconds
+while it is. Its header bar shows a spinner while the app is loading or
+working, and a warning whose tooltip is the error when the folder's last sync
+failed. Settings is its own window, opened from the status icon's menu or the
+window's menu; choosing a folder there shows that folder's network in the main
+window. The Flatpak has access to the home folder, because a folder is watched
+in place.
+
+The `.deb` also installs the file manager extension and its emblems, described
+under File manager badges.
 
 `apps/linux/Dockerfile` builds an image with the minimum GTK and libadwaita and
 a virtual display, for building and running the app from another system:
@@ -254,8 +269,8 @@ docker run --rm -v "$PWD":/src archival-sync-linux-dev cargo build -p archival-s
 
 ## File manager badges
 
-Every file and folder in a synced folder has a status, and Finder and Explorer
-badge it:
+Every file and folder in a synced folder has a status, and Finder, Explorer,
+GNOME Files, Nemo and Caja badge it:
 
 - `synced` — the content on disk is recorded, pushed, and main's.
 - `syncing` — the content on disk is not recorded or not pushed yet.
@@ -267,59 +282,73 @@ badge it:
 A folder has the least settled status of anything in it. Nothing in a folder
 has a status while its network cannot be reached; any other failed sync, a
 network whose owner's plan does not let it sync included, is `error`. In
-Finder, the menu of anything in a synced folder has an item that opens its history in the app. The app works the
-statuses out (`App::file_status`, `Host::statuses_changed`); the desktop app
+Finder and the Linux file managers, the menu of anything in a synced folder has
+an item that opens its history in the app. The app works the
+statuses out (`App::file_status`, `Host::statuses_changed`); each app
 serves them to the extensions with `archival-sync-badges`, whose `lib.rs`
 describes the messages.
 
-On macOS, `npm run build` in `apps/desktop` runs `apps/finder/build.mjs`, which
-compiles `FinderSync.swift` into `ArchivalSyncFinder.appex` and signs it, and the
-bundle carries it in `Contents/PlugIns`. The extension is sandboxed, so it
-reaches the app through a socket in an app group container, and macOS lets the
-app into that container only when both are signed by the group's team:
+On macOS, the app's Xcode project compiles `apps/finder/FinderSync.swift` into
+`ArchivalSyncFinder.appex`, and the bundle carries it in `Contents/PlugIns`. The
+extension is sandboxed, so it reaches the app through a socket in an app group
+container, and macOS lets the app into that container only when both are signed
+by the group's team. The group is `<team>.dev.archival.sync`, set in
+`apps/macos/Config/Config.xcconfig`. A person turns the extension on in System
+Settings; while it is off, Settings says so and has a button that opens the
+list of Finder extensions (`Event::Badges`, `Event::OpenBadgeSettings`).
+
+On Windows, `apps/windows/build.ps1` builds `archival_sync_explorer.dll`; the
+installer carries it with its icons and registers it under
+`HKEY_LOCAL_MACHINE`, which is why it installs for all users. The handler asks
+the app over a named pipe.
+
+On Linux, the app listens on
+`$XDG_RUNTIME_DIR/app/dev.archival.sync/badges.sock`. That directory is the one
+part of the runtime directory a Flatpak shares with programs outside its
+sandbox, so the socket is at the same path for every kind of build.
+`apps/linux/extensions/archival-sync.py` is the extension for GNOME Files 43 and
+later (through nautilus-python), Nemo (nemo-python) and Caja (python-caja): the
+same file goes in each one's extension folder, draws a status as the emblem
+`dev.archival.sync.badge-<status>`, and adds the menu item. The `.deb` installs
+it for all three with the emblems in the hicolor icon theme, and recommends the
+Python bindings (`python3-nautilus`, `nemo-python` or `python3-caja`). The
+Flatpak exports the emblems. A Flatpak cannot add an extension to a file manager
+or install its Python bindings, so with the Flatpak, or an app run from a
+checkout, the extension is installed by hand and the file manager restarted:
 
 ```bash
-cd apps/desktop && APPLE_SIGNING_IDENTITY="Developer ID Application: …" npm run build
+# nemo-python or caja-python in place of nautilus-python for Nemo or Caja
+install -Dm644 apps/linux/extensions/archival-sync.py ~/.local/share/nautilus-python/extensions/archival-sync.py
+# an app run from a checkout has no emblems installed either
+for status in synced syncing waiting checked-out error; do
+  install -Dm644 apps/finder/badges/$status.svg ~/.local/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-$status.svg
+done
 ```
 
-The group is `<team>.dev.archival.sync`, or `ARCHIVAL_SYNC_APP_GROUP`. A build
-without an identity carries an extension signed ad hoc, which Finder lists and
-which badges nothing. A person turns the extension on in System Settings; while
-it is off, the settings screen says so and has a button that opens the list of
-Finder extensions (`Event::Badges`, `Event::OpenBadgeSettings`).
-
-On Windows, `npm run build` runs `apps/explorer/build.mjs`, which builds
-`archival_sync_explorer.dll`; the NSIS installer carries it with its icons and
-registers it with `regsvr32`, which writes to `HKEY_LOCAL_MACHINE` and so needs
-an installer running for all users. The handler asks the app over a named pipe.
+While no file manager's extension folder holds the extension, Settings says so
+and has a button that opens these instructions.
 
 The badge images are drawn in `apps/finder/badges/<status>.svg`, rendered to
 `<status>.png` beside them for Finder and to `apps/explorer/badges/<status>.ico`
-for Explorer, where the badge sits in the icon's lower left quarter. Their labels are the `badge.<status>`
-strings in `apps/ui/copy/en.json`.
-
-## UI
-
-```bash
-cd apps/ui && npm install && npm run build
-```
-
-`npm run build` makes the bundle the desktop app's window shows, and `npm run
-gen-types` regenerates its TypeScript types after a change to the app's state or
-events. Every string the UI shows lives in `apps/ui/copy/en.json`; `npm run
-copy:todo` lists the ones still holding a placeholder and where each appears.
-
-`src/app.ts` exports `start`, which takes the views and copy for any screens a
-page adds markup for.
+for Explorer, where the badge sits in the icon's lower left quarter. The Linux
+packages install the SVGs themselves as the emblems. Their labels are the
+`badge.<status>` strings in `copy/en.json`.
 
 ## Cloud builds
 
-The `cloud` feature builds the desktop app for the hosted service
+The `cloud` feature builds an app for the hosted service
 (https://sync.archival.dev): in place of bucket settings, its setup opens the
 browser for a member of a network to approve the machine, and the service mints
 the bucket credentials the machine syncs with. `ARCHIVAL_SYNC_SERVICE` names a
 deployment other than https://sync.archival.dev.
 
-```bash
-cd apps/desktop && npm run build:cloud
-```
+On macOS set `ARCHIVAL_SYNC_FEATURES = cloud` in
+`apps/macos/Config/Config.xcconfig` or in the environment of `build.sh`; on
+Windows pass `-Cloud` to `build.ps1`; on Linux build with `--features cloud`.
+
+## Releases
+
+Pushing a `v<version>` tag runs `.github/workflows/release.yml`, which builds
+both variants of each app and attaches them to a draft GitHub release. The tag
+is the version in `apps/macos/Config/Config.xcconfig`,
+`apps/windows/Directory.Build.props` and `apps/linux/Cargo.toml`.

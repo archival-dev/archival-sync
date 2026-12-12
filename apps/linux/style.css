@@ -9,3 +9,8 @@
 .replaced {
   background: alpha(@warning_bg_color, 0.18);
 }
+
+row.failed .subtitle {
+  color: @error_color;
+  opacity: 1;
+}

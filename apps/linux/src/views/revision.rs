@@ -184,7 +184,7 @@ impl Revision {
         };
         let values = [
             path,
-            node.id.clone(),
+            format::short_hash(&node.id).to_string(),
             format::time(node.time_ms),
             node.machine.clone(),
             node.user.clone(),

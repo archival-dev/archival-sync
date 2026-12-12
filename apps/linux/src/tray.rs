@@ -49,7 +49,8 @@ impl ksni::Tray for Icon {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
             self.item("tray.open", || ToUi::Show),
-            self.item("tray.sync", || ToUi::Sync),
+            self.item("nav.settings", || ToUi::Settings),
+            MenuItem::Separator,
             self.item("tray.quit", || ToUi::Quit),
         ]
     }

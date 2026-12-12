@@ -1,6 +1,7 @@
-use archival_sync_app::{Answer, Host, Key, Save, State};
+use archival_sync_app::{Answer, FileStatus, Host, Key, Save, State};
+use archival_sync_badges::Server as Badges;
 use async_channel::Sender;
-use std::{fs, io::Write, path::PathBuf};
+use std::{fs, io::Write, path::PathBuf, sync::Arc};
 use tokio::sync::oneshot;
 
 /// What reaches the main loop from the brain's threads and the status icon.
@@ -10,13 +11,16 @@ pub enum ToUi {
     Save(String, oneshot::Sender<Option<PathBuf>>),
     Open(String),
     Show,
-    Sync,
+    /// Show the history of the file at this path.
+    ShowPath(String),
+    Settings,
     Quit,
 }
 
 pub struct LinuxHost {
     pub ui: Sender<ToUi>,
     pub config: PathBuf,
+    pub badges: Arc<Badges>,
 }
 
 struct File(fs::File);
@@ -35,7 +39,16 @@ impl Save for File {
 #[async_trait::async_trait]
 impl Host for LinuxHost {
     fn render(&self, state: &State) {
+        let folders = state.folder.iter().flat_map(|folder| &folder.folders);
+        let roots: Vec<PathBuf> = folders.map(|folder| PathBuf::from(&folder.path)).collect();
+        self.badges.set_roots(&roots);
         let _ = self.ui.try_send(ToUi::State(Box::new(state.clone())));
+    }
+
+    fn statuses_changed(&self, changed: &[(PathBuf, Option<FileStatus>)]) {
+        for (path, status) in changed {
+            self.badges.changed(path, status.map(FileStatus::as_str));
+        }
     }
 
     fn recall(&self, key: Key) -> Option<String> {
@@ -64,6 +77,13 @@ impl Host for LinuxHost {
         let (answer, chosen) = oneshot::channel();
         let _ = self.ui.try_send(ToUi::ChooseFolder(answer));
         Some(chosen.await.ok()??.display().to_string())
+    }
+
+    fn open_badge_settings(&self) {
+        self.open_url(concat!(
+            env!("CARGO_PKG_REPOSITORY"),
+            "#file-manager-badges"
+        ));
     }
 
     fn open_url(&self, url: &str) {

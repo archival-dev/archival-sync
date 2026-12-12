@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace ArchivalSync.Core;
 
 /// <summary>
-/// The words the app shows, from <c>apps/ui/copy/en.json</c>. A port of the web UI's <c>t()</c>:
+/// The words the app shows, from <c>copy/en.json</c>:
 /// each <c>{name}</c> is replaced from the values given, an unknown token is left in place, and
 /// copy written <c>one | other</c> uses its first form only when <c>count</c> is 1.
 /// </summary>

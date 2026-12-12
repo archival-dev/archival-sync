@@ -27,11 +27,14 @@ modules:
       - install -Dm755 target/release/archival-sync /app/bin/archival-sync
       - install -Dm644 apps/linux/data/dev.archival.sync.desktop /app/share/applications/dev.archival.sync.desktop
       - cp -r apps/linux/data/icons /app/share/icons
+      # Named for the app, so that they are exported to the file manager's icon theme.
+      - |
+        for status in synced syncing waiting checked-out error; do
+          install -Dm644 apps/finder/badges/$status.svg /app/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-$status.svg
+        done
     sources:
       - type: dir
         path: ../../..
         skip:
           - target
           - node_modules
-          - apps/ui/node_modules
-          - apps/desktop/node_modules

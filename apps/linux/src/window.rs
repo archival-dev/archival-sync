@@ -1,14 +1,12 @@
 use crate::{
     app::{action, Ctx},
     copy::{self, t, tv},
-    format,
     views::{
         activity::Activity,
         browser::Browser,
         button, clear_list,
         confirm::Confirm,
         graph::GraphView,
-        label,
         settings::{sync_status, Settings},
         setup::Setup,
     },
@@ -16,11 +14,7 @@ use crate::{
 use adw::prelude::*;
 use archival_sync_app::{Connection, Event, Replaced, Route, State};
 use gtk::{gio, glib};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, rc::Rc};
 
 type Tab = (&'static str, fn() -> Route);
 
@@ -30,10 +24,9 @@ pub struct Ui {
     title: adw::WindowTitle,
     tabs: gtk::Box,
     tab: [gtk::ToggleButton; 3],
-    sync: gtk::Button,
-    main: gtk::Label,
+    busy: gtk::Spinner,
+    failed: gtk::Image,
     progress: gtk::ProgressBar,
-    pulsing: Rc<Cell<bool>>,
     notice: adw::Banner,
     replaced: gtk::ListBox,
     pages: gtk::Stack,
@@ -49,8 +42,6 @@ pub struct Ui {
 
 fn menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append(Some(&t("nav.sync-now")), Some(&action("sync")));
-    menu.append(Some(&t("nav.refresh")), Some(&action("refresh")));
     menu.append(Some(&t("nav.settings")), Some(&action("settings")));
     menu.append(Some(&t("tray.quit")), Some(&action("quit")));
     menu
@@ -82,10 +73,9 @@ impl Ui {
         tab[2].set_group(Some(&tab[0]));
 
         let title = adw::WindowTitle::new(&t("app.title"), "");
-        let sync = gtk::Button::from_icon_name("emblem-synchronizing-symbolic");
-        sync.set_tooltip_text(Some(&t("nav.sync-now")));
-        sync.set_action_name(Some(&action("sync")));
-        let main = label("", &["monospace", "dim-label", "caption"]);
+        let busy = gtk::Spinner::new();
+        let failed = gtk::Image::from_icon_name("dialog-warning-symbolic");
+        failed.add_css_class("error");
         let more = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
             .menu_model(&menu())
@@ -94,19 +84,11 @@ impl Ui {
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         header.pack_start(&tabs);
         header.pack_end(&more);
-        header.pack_end(&sync);
-        header.pack_end(&main);
+        header.pack_end(&failed);
+        header.pack_end(&busy);
 
         let progress = gtk::ProgressBar::new();
         progress.add_css_class("osd");
-        let pulsing = Rc::new(Cell::new(false));
-        let (bar, pulse) = (progress.clone(), pulsing.clone());
-        glib::timeout_add_local(Duration::from_millis(120), move || {
-            if pulse.get() {
-                bar.pulse();
-            }
-            glib::ControlFlow::Continue
-        });
 
         let notice = adw::Banner::builder()
             .button_label(t("notice.dismiss"))
@@ -157,7 +139,12 @@ impl Ui {
 
         let back: Rc<RefCell<Route>> = Rc::default();
         let returning = back.clone();
-        let settings = Settings::new(&ctx, move || returning.borrow().clone());
+        let presenting = window.clone();
+        let settings = Settings::new(
+            &ctx,
+            move || returning.borrow().clone(),
+            move || presenting.present(),
+        );
         let confirm = Confirm::new(&ctx);
 
         Ui {
@@ -166,10 +153,9 @@ impl Ui {
             title,
             tabs,
             tab,
-            sync,
-            main,
+            busy,
+            failed,
             progress,
-            pulsing,
             notice,
             replaced,
             pages,
@@ -180,6 +166,18 @@ impl Ui {
             confirm,
             settings,
             back,
+        }
+    }
+
+    pub fn present(&self) {
+        self.window.present();
+        self.ctx.send(Event::Refresh);
+    }
+
+    pub fn show_settings(&self) {
+        self.ctx.go(Route::Settings);
+        if self.settings.window.is_visible() {
+            self.settings.window.present();
         }
     }
 
@@ -243,28 +241,22 @@ impl Ui {
             }
         }
         self.tabs.set_visible(connected);
-        self.sync.set_visible(connected);
 
         let name = state.name.clone().filter(|_| connected);
         self.title
             .set_title(&name.unwrap_or_else(|| t("app.title")));
-        let status = folder
-            .filter(|_| connected)
-            .and_then(|folder| sync_status(&folder.synced));
-        self.title
-            .set_subtitle(&status.map(|(text, _)| text).unwrap_or_default());
-        let main = state
-            .network
-            .as_ref()
-            .and_then(|network| network.main.as_deref());
-        self.main
-            .set_label(main.filter(|_| connected).map_or("", format::short_hash));
-        self.main.set_opacity(if state.loading { 0.4 } else { 1.0 });
+        let synced = folder.filter(|_| connected).map(|folder| &folder.synced);
+        let (status, failed) = synced.and_then(sync_status).unwrap_or_default();
+        self.failed.set_visible(failed);
+        let error = synced.and_then(|synced| synced.error.as_deref());
+        self.failed.set_tooltip_text(Some(error.unwrap_or(&status)));
+        self.title.set_subtitle(&status);
 
-        self.progress.set_visible(state.working.is_some());
         let progress = state.working.and_then(|working| working.progress);
-        self.pulsing
-            .set(state.working.is_some() && progress.is_none());
+        let busy = state.loading || (state.working.is_some() && progress.is_none());
+        self.busy.set_visible(busy);
+        self.busy.set_spinning(busy);
+        self.progress.set_visible(progress.is_some());
         if let Some(progress) = progress {
             self.progress.set_fraction(progress);
         }
@@ -301,7 +293,7 @@ impl Ui {
         };
         let left_settings = old.route == Route::Settings && state.route == Route::Setup;
         if count(state) > count(&old) || left_settings {
-            self.window.present();
+            self.present();
         }
         if self.settings.window.is_visible() {
             self.confirm.render(state, &self.settings.window);

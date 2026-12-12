@@ -1,18 +1,23 @@
 use super::{button, label};
 use crate::{
     app::Ctx,
+    badges,
     copy::{self, t, tv},
     format,
 };
 use adw::prelude::*;
 use archival_sync_app::{Billing, Event, Folder, Plan, Route, State, Synced};
 use gtk::glib;
-use std::cell::RefCell;
+use std::{cell::RefCell, rc::Rc};
 
 pub struct Settings {
     pub window: adw::Window,
+    show_main: Rc<dyn Fn()>,
     folders: adw::PreferencesGroup,
     rows: RefCell<Vec<gtk::Widget>>,
+    /// The row of each synced folder, in the order of the state's folders.
+    synced: RefCell<Vec<adw::ActionRow>>,
+    badges: adw::PreferencesGroup,
     plan: adw::PreferencesGroup,
     plan_name: adw::ActionRow,
     bill: adw::ActionRow,
@@ -32,12 +37,14 @@ pub fn sync_status(synced: &Synced) -> Option<(String, bool)> {
 }
 
 impl Settings {
-    pub fn new(ctx: &Ctx, back: impl Fn() -> Route + 'static) -> Self {
+    pub fn new(
+        ctx: &Ctx,
+        back: impl Fn() -> Route + 'static,
+        show_main: impl Fn() + 'static,
+    ) -> Self {
         let folders = adw::PreferencesGroup::builder()
             .title(t("settings.folders.title"))
             .build();
-        let add = button("settings.folders.add", &["flat"]);
-        folders.set_header_suffix(Some(&add));
 
         let plan = adw::PreferencesGroup::builder()
             .title(t("settings.plan.title"))
@@ -51,9 +58,17 @@ impl Settings {
         plan.add(&bill);
         plan.add(&standing);
 
+        let badges = adw::PreferencesGroup::builder()
+            .title(t("settings.badges.linux.title"))
+            .description(t("settings.badges.linux.intro"))
+            .build();
+        let how = button("settings.badges.linux.open", &[]);
+        badges.set_header_suffix(Some(&how));
+
         let page = adw::PreferencesPage::new();
         page.add(&folders);
         page.add(&plan);
+        page.add(&badges);
         let view = adw::ToolbarView::builder().content(&page).build();
         view.add_top_bar(&adw::HeaderBar::new());
         let window = adw::Window::builder()
@@ -63,8 +78,8 @@ impl Settings {
             .content(&view)
             .build();
 
-        let going = ctx.clone();
-        add.connect_clicked(move |_| going.go(Route::Setup));
+        let sending = ctx.clone();
+        how.connect_clicked(move |_| sending.send(Event::OpenBadgeSettings));
         let going = ctx.clone();
         window.connect_close_request(move |_| {
             going.go(back());
@@ -73,8 +88,11 @@ impl Settings {
 
         Settings {
             window,
+            show_main: Rc::new(show_main),
             folders,
             rows: RefCell::default(),
+            synced: RefCell::default(),
+            badges,
             plan,
             plan_name,
             bill,
@@ -87,6 +105,8 @@ impl Settings {
         for row in rows.drain(..) {
             self.folders.remove(&row);
         }
+        let mut synced = self.synced.borrow_mut();
+        synced.clear();
         if folder.folders.is_empty() {
             let empty = adw::ActionRow::builder()
                 .title(t("settings.folders.empty"))
@@ -95,36 +115,57 @@ impl Settings {
             rows.push(empty.upcast());
         }
         for summary in &folder.folders {
-            let mut status = sync_status(&summary.synced)
-                .map(|(text, _)| text)
-                .unwrap_or_default();
-            if summary.replaced > 0 {
-                let count = summary.replaced.to_string();
-                let replaced = tv("settings.folders.replaced", &[("count", &count)]);
-                status = [status, replaced].join(" · ");
-            }
             let row = adw::ActionRow::builder()
                 .use_markup(false)
                 .title(&summary.path)
-                .subtitle(status)
+                .activatable(true)
                 .build();
+            let (sending, path) = (ctx.clone(), summary.path.clone());
+            let show_main = self.show_main.clone();
+            row.connect_activated(move |_| {
+                sending.send(Event::ShowFolder { path: path.clone() });
+                show_main();
+            });
             if folder.path.as_ref() == Some(&summary.path) {
                 row.add_suffix(&label(&t("settings.folders.shown"), &["dim-label"]));
-            } else {
-                let show = button("settings.folders.show", &[]);
-                let (sending, path) = (ctx.clone(), summary.path.clone());
-                show.connect_clicked(move |_| {
-                    sending.send(Event::ShowFolder { path: path.clone() })
-                });
-                row.add_suffix(&show);
             }
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             let remove = button("settings.folders.remove", &["destructive-action"]);
             let (sending, path) = (ctx.clone(), summary.path.clone());
             remove
                 .connect_clicked(move |_| sending.send(Event::RemoveFolder { path: path.clone() }));
             row.add_suffix(&remove);
             self.folders.add(&row);
-            rows.push(row.upcast());
+            rows.push(row.clone().upcast());
+            synced.push(row);
+        }
+        let add = adw::ActionRow::builder()
+            .title(t("settings.folders.add"))
+            .activatable(true)
+            .build();
+        add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
+        let going = ctx.clone();
+        add.connect_activated(move |_| going.go(Route::Setup));
+        self.folders.add(&add);
+        rows.push(add.upcast());
+    }
+
+    fn fill_statuses(&self, folder: &Folder) {
+        for (summary, row) in folder.folders.iter().zip(self.synced.borrow().iter()) {
+            let (mut status, failed) = sync_status(&summary.synced).unwrap_or_default();
+            if summary.replaced > 0 {
+                let count = summary.replaced.to_string();
+                let replaced = tv("settings.folders.replaced", &[("count", &count)]);
+                status = [status, replaced].join(" · ");
+            }
+            row.set_subtitle(&status);
+            if failed {
+                row.add_css_class("failed");
+            } else {
+                row.remove_css_class("failed");
+            }
+            let error = summary.synced.error.as_deref();
+            row.set_tooltip_text(error.filter(|_| failed));
         }
     }
 
@@ -168,18 +209,25 @@ impl Settings {
         let Some(folder) = &state.folder else {
             return;
         };
-        let drawn = old.folder.as_ref();
-        let same =
-            drawn.is_some_and(|old| old.folders == folder.folders && old.path == folder.path);
+        let same = old.folder.as_ref().is_some_and(|old| {
+            let paths = old.folders.iter().map(|summary| &summary.path);
+            paths.eq(folder.folders.iter().map(|summary| &summary.path)) && old.path == folder.path
+        });
         if !same || self.rows.borrow().is_empty() {
             self.fill_folders(folder, ctx);
         }
+        self.fill_statuses(folder);
         self.plan.set_visible(folder.billing.is_some());
         if let Some(billing) = &folder.billing {
             self.fill_plan(billing);
         }
+        self.badges.set_visible(folder.badges == Some(false));
         let shown = state.route == Route::Settings;
         if shown && !self.window.is_visible() {
+            let on = badges::extension_installed();
+            if folder.badges != Some(on) {
+                ctx.send(Event::Badges { on });
+            }
             self.window.present();
         } else if !shown {
             self.window.set_visible(false);

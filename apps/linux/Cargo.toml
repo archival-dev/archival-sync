@@ -21,6 +21,7 @@ serde_json = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+archival-sync-badges = { version = "0.1.0", path = "../../crates/archival-sync-badges", features = ["server"] }
 async-channel = "2.5"
 async-trait = "0.1.92"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
@@ -32,8 +33,18 @@ name = "archival-sync"
 maintainer = "Archival <hello@archival.dev>"
 section = "utils"
 depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), librsvg2-common"
+recommends = "python3-nautilus | nemo-python | python3-caja"
+suggests = "nemo-python, python3-caja"
 assets = [
     ["target/release/archival-sync", "usr/bin/", "755"],
     ["data/dev.archival.sync.desktop", "usr/share/applications/", "644"],
     ["data/icons/hicolor/**/*", "usr/share/icons/hicolor/", "644"],
+    ["extensions/archival-sync.py", "usr/share/nautilus-python/extensions/", "644"],
+    ["extensions/archival-sync.py", "usr/share/nemo-python/extensions/", "644"],
+    ["extensions/archival-sync.py", "usr/share/caja-python/extensions/", "644"],
+    ["../finder/badges/synced.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-synced.svg", "644"],
+    ["../finder/badges/syncing.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-syncing.svg", "644"],
+    ["../finder/badges/waiting.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-waiting.svg", "644"],
+    ["../finder/badges/checked-out.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-checked-out.svg", "644"],
+    ["../finder/badges/error.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-error.svg", "644"],
 ]

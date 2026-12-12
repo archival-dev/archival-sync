@@ -48,6 +48,9 @@ struct SetupView: View {
                             model.send(.joinNetwork(machine: trimmed(machine)))
                         }
                         .disabled(blocked)
+                        if folder.settingUp {
+                            Button(Copy.confirmCancel) { model.send(.cancelSetup) }
+                        }
                     } header: {
                         Text(Copy.setupJoinTitle)
                     } footer: {

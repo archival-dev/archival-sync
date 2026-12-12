@@ -5,7 +5,7 @@ use archival_sync_app::{NoticeKind, Plan, Standing};
 use std::{collections::HashMap, sync::LazyLock};
 
 static TABLE: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../ui/copy/en.json")).expect("the copy is a table")
+    serde_json::from_str(include_str!("../../../copy/en.json")).expect("the copy is a table")
 });
 
 pub fn t(key: &str) -> String {
@@ -151,5 +151,11 @@ mod tests {
         let entry = include_str!("../data/dev.archival.sync.desktop");
         assert!(entry.contains(&format!("\nName={}\n", t("app.name"))));
         assert!(entry.contains(&format!("\nComment={}\n", t("app.summary"))));
+    }
+
+    #[test]
+    fn the_file_manager_extension_uses_the_table() {
+        let extension = include_str!("../extensions/archival-sync.py");
+        assert!(extension.contains(&format!("\nOPEN = \"{}\"\n", t("badge.open"))));
     }
 }
