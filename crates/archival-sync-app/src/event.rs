@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Event {
     Navigate(Route),
-    /// Show the network in a bucket, with changes made here authored by `user`.
+    /// Close the folder opened from the hosted service.
     Disconnect,
-    /// Read the network again.
+    /// Read the folder again.
     Refresh,
     DismissNotice,
     Download {
@@ -37,17 +37,18 @@ pub enum Event {
     Cancel,
 
     ChooseFolder,
-    /// Start syncing the chosen folder, which is already a member of a network.
+    /// Start syncing the chosen folder, which was set up before.
     OpenFolder,
-    /// Join the chosen folder to the network in a bucket.
+    /// Sync the chosen folder with a bucket.
     ConnectBucket {
         machine: String,
         user: String,
         bucket: Bucket,
     },
-    /// Join the chosen folder to a hosted network a member approves in the browser. Changes made
-    /// in it are authored by that member.
-    JoinNetwork {
+    /// Sync the chosen folder with the hosted service once a member approves this machine in the
+    /// browser, as a new folder of theirs or in one they belong to. Changes made in it are
+    /// authored by that member.
+    ConnectHosted {
         machine: String,
     },
     /// Stop waiting for a member to approve this machine.
@@ -95,34 +96,32 @@ pub enum Event {
     },
     SignIn,
     SignOut,
-    OpenNetwork {
-        network: String,
-    },
-    CreateNetwork {
-        name: String,
+    /// Show a folder the hosted service holds, with no copy of it on this machine.
+    OpenHosted {
+        folder: String,
     },
     AcceptInvitation {
-        network: String,
+        folder: String,
     },
     DeclineInvitation {
-        network: String,
+        folder: String,
     },
-    /// Rename the network shown.
-    RenameNetwork {
+    /// Rename the folder shown.
+    RenameFolder {
         name: String,
     },
-    /// Offer the network shown to one of its members, once confirmed.
-    OfferNetwork {
+    /// Offer the folder shown to one of its members, once confirmed.
+    OfferOwnership {
         email: String,
     },
     WithdrawOffer,
-    /// Become the owner of a network its owner offered, once confirmed.
-    AcceptNetwork {
-        network: String,
+    /// Become the owner of a folder its owner offered, once confirmed.
+    AcceptOwnership {
+        folder: String,
     },
-    /// End this person's own membership of a network, once confirmed.
-    LeaveNetwork {
-        network: String,
+    /// End this person's own membership of a folder, once confirmed.
+    LeaveFolder {
+        folder: String,
     },
     Invite {
         email: String,
@@ -135,23 +134,26 @@ pub enum Event {
     RevokeDevice {
         device: String,
     },
-    /// A device asked this member to approve it.
+    /// A device asked this member to approve it. A machine names the folder it syncs.
     Enroll {
         code: String,
         kind: DeviceKind,
         name: String,
+        folder: Option<String>,
     },
+    /// Approve the waiting device into `folder`, or, without one, a machine into a new folder named
+    /// after the one it syncs.
     ApproveEnrollment {
-        network: String,
+        folder: Option<String>,
     },
     DismissEnrollment,
     /// Start a plan on the page the service sends the member to.
     Subscribe,
     /// Change or end the plan on the page the service sends the member to.
     ManageBilling,
-    /// Once confirmed.
-    DeleteNetwork {
-        network: String,
+    /// Delete a folder from the hosted service, once confirmed. Copies on machines stay.
+    DeleteFolder {
+        folder: String,
     },
     /// Once confirmed.
     DeleteAccount,

@@ -45,7 +45,7 @@ struct SetupView: View {
                     Section {
                         TextField(Copy.setupNameLabel, text: $machine)
                         Button(folder.settingUp ? Copy.setupJoinWaiting : Copy.setupJoin) {
-                            model.send(.joinNetwork(machine: trimmed(machine)))
+                            model.send(.connectHosted(machine: trimmed(machine)))
                         }
                         .disabled(blocked)
                         if folder.settingUp {

@@ -136,7 +136,7 @@ impl<H: Host> App<H> {
             event @ (Event::ChooseFolder
             | Event::OpenFolder
             | Event::ConnectBucket { .. }
-            | Event::JoinNetwork { .. }
+            | Event::ConnectHosted { .. }
             | Event::CancelSetup
             | Event::ShowFolder { .. }
             | Event::ShowPath { .. }
@@ -236,7 +236,7 @@ impl<H: Host> App<H> {
         self.update(|state| state.loading = false);
     }
 
-    /// Leaves the network being shown; a synced folder stays connected.
+    /// Closes the folder opened from the hosted service; a synced folder stays connected.
     async fn disconnect(&self) {
         if cfg!(feature = "folder") {
             return;
@@ -246,7 +246,7 @@ impl<H: Host> App<H> {
             state.connection = Connection::None;
             state.name = None;
             state.read_only = false;
-            state.network = None;
+            state.heads = None;
             state.sessions = None;
             state.listing = None;
             state.graph = None;
@@ -263,12 +263,12 @@ impl<H: Host> App<H> {
         if self.state.lock().unwrap().working.is_some() {
             return;
         }
-        match source.network().await {
-            Ok(network) => {
+        match source.heads().await {
+            Ok(heads) => {
                 let mut moved = false;
                 self.update(|state| {
-                    moved = state.network.as_ref().map(|n| &n.main) != Some(&network.main);
-                    state.network = Some(network);
+                    moved = state.heads.as_ref().map(|h| &h.main) != Some(&heads.main);
+                    state.heads = Some(heads);
                 });
                 if moved {
                     self.load().await;
@@ -312,7 +312,7 @@ impl<H: Host> App<H> {
         self.update(|state| state.working = None);
     }
 
-    /// Makes a change, then shows the network as it left it.
+    /// Makes a change, then shows the folder as it left it.
     async fn act(&self, action: Action) {
         let Some(source) = self.source() else {
             return;
@@ -328,8 +328,8 @@ impl<H: Host> App<H> {
                 #[cfg(feature = "folder")]
                 Action::ReturnToMain { path } => source.return_to_main(path).await?,
             }
-            let network = source.network().await?;
-            self.update(|state| state.network = Some(network));
+            let heads = source.heads().await?;
+            self.update(|state| state.heads = Some(heads));
             Ok(())
         }
         .await;

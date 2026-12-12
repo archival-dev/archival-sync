@@ -6,5 +6,5 @@ CODE_SIGN_IDENTITY = Apple Development
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 
-// Empty syncs with a bucket; `cloud` joins hosted networks instead.
+// Empty syncs with a bucket; `cloud` syncs with the hosted service instead.
 ARCHIVAL_SYNC_FEATURES =

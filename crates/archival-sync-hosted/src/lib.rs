@@ -1,4 +1,4 @@
-//! The hosted service: its control plane's API, device enrollment, and a network's bucket prefix
+//! The hosted service: its control plane's API, device enrollment, and a folder's bucket prefix
 //! as a store reached with short-lived credentials.
 
 use archival_sync::{Hash, MaybeSend, RefName, Store};
@@ -188,62 +188,68 @@ pub struct Enrollment {
     name: String,
 }
 
-/// A network as the hosted service lists it for a signed-in member.
+/// A folder as the hosted service lists it for a signed-in member.
 #[derive(Clone, Debug, Deserialize)]
-pub struct HostedNetwork {
+pub struct HostedFolder {
     pub id: String,
     pub name: String,
     pub status: String,
 }
 
-/// The networks the member holding `session_token` belongs to.
-pub async fn networks(service: &str, session_token: &str) -> Result<Vec<HostedNetwork>> {
+/// The folders the member holding `session_token` belongs to.
+pub async fn folders(service: &str, session_token: &str) -> Result<Vec<HostedFolder>> {
     Service::new(service)
-        .call(Method::GET, "/networks", Some(session_token), None)
+        .call(Method::GET, "/folders", Some(session_token), None)
         .await
+}
+
+/// The folder an approval puts a device in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A folder the approving member belongs to, by id.
+    Existing(String),
+    /// A new folder, owned by the approving member, under this name. Only a machine makes one.
+    New(String),
 }
 
 #[derive(Debug, Deserialize)]
 pub struct Enrolled {
     pub token: String,
-    /// The device's id, which is also its machine id in the network.
+    /// The device's id, which is also its machine id in the folder.
     pub device: String,
     /// The name of the member who approved the device, who its changes are authored by.
     pub user: String,
-    pub network: EnrolledNetwork,
+    pub folder: EnrolledFolder,
 }
 
 #[derive(Debug, Deserialize)]
-pub struct EnrolledNetwork {
+pub struct EnrolledFolder {
     pub id: String,
     pub name: String,
 }
 
 impl Enrollment {
-    /// Begin enrolling this device under the name members will see.
+    /// Begin enrolling this device under the name members will see. A machine gives the name of
+    /// the folder it syncs, which the member can approve it into as a new folder.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn begin(service: &str, kind: Kind, name: &str) -> Self {
+    pub fn begin(service: &str, kind: Kind, name: &str, folder: Option<&str>) -> Self {
         let service = Service::new(service);
         let secret = format!("{}{}", ulid::Ulid::generate(), ulid::Ulid::generate());
         let code: String = Sha256::digest(secret.as_bytes())
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let encoded: String = name
-            .bytes()
-            .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
-                    (b as char).to_string()
-                }
-                _ => format!("%{b:02X}"),
-            })
-            .collect();
+        let mut url = format!(
+            "{}/?enroll={code}&kind={}&name={}",
+            service.base(),
+            kind.as_str(),
+            query_value(name)
+        );
+        if let Some(folder) = folder {
+            url.push_str(&format!("&folder={}", query_value(folder)));
+        }
         Self {
-            url: format!(
-                "{}/?enroll={code}&kind={}&name={encoded}",
-                service.base(),
-                kind.as_str()
-            ),
+            url,
             service,
             secret,
             code,
@@ -252,14 +258,14 @@ impl Enrollment {
         }
     }
 
-    /// Approves this enrollment into `network` as the member holding `session_token`, for a
+    /// Approves this enrollment into `folder` as the member holding `session_token`, for a
     /// device its owner is signed in on.
-    pub async fn approve(&self, session_token: &str, network: &str) -> Result<()> {
+    pub async fn approve(&self, session_token: &str, folder: &str) -> Result<()> {
         approve(
             &self.service,
             session_token,
             &self.code,
-            network,
+            &Target::Existing(folder.to_string()),
             self.kind,
             &self.name,
         )
@@ -281,27 +287,41 @@ impl Enrollment {
         }
     }
 
-    /// The location of the enrolled network, for [`HostedStore::new`].
+    /// The location of the enrolled folder, for [`HostedStore::new`].
     pub fn location(&self, enrolled: &Enrolled) -> String {
-        format!("hosted+{}/{}", self.service.base(), enrolled.network.id)
+        format!("hosted+{}/{}", self.service.base(), enrolled.folder.id)
     }
 }
 
-/// Approves the device that shows `code` into `network`, as the member holding `session_token`.
+#[cfg(not(target_arch = "wasm32"))]
+fn query_value(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// Approves the device that shows `code` into a folder, as the member holding `session_token`.
 pub async fn approve(
     service: &Service,
     session_token: &str,
     code: &str,
-    network: &str,
+    target: &Target,
     kind: Kind,
     name: &str,
 ) -> Result<()> {
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "code": code,
-        "network": network,
         "kind": kind.as_str(),
         "name": name,
     });
+    match target {
+        Target::Existing(folder) => body["folder"] = folder.as_str().into(),
+        Target::New(named) => body["newFolder"] = named.as_str().into(),
+    }
     service
         .call::<serde_json::Value>(
             Method::POST,
@@ -326,11 +346,11 @@ struct Minted {
     expires_at_ms: u64,
 }
 
-/// A network's bucket prefix, with credentials minted for `bearer` and renewed before they
+/// A folder's bucket prefix, with credentials minted for `bearer` and renewed before they
 /// expire.
 pub struct HostedStore<B> {
     service: Service,
-    network: String,
+    folder: String,
     bearer: B,
     current: Mutex<Option<(Arc<S3Store>, u64)>>,
     removed: AtomicBool,
@@ -338,15 +358,15 @@ pub struct HostedStore<B> {
 }
 
 impl<B: Bearer> HostedStore<B> {
-    /// `location` is `<service address>/<network id>`.
+    /// `location` is `<service address>/<folder id>`.
     pub fn new(location: &str, bearer: B) -> Result<Self> {
-        let (service, network) = location
+        let (service, folder) = location
             .rsplit_once('/')
-            .filter(|(service, network)| service.contains("://") && !network.is_empty())
-            .ok_or_else(|| Error(format!("no network in {location}")))?;
+            .filter(|(service, folder)| service.contains("://") && !folder.is_empty())
+            .ok_or_else(|| Error(format!("no folder in {location}")))?;
         Ok(Self {
             service: Service::new(service),
-            network: network.to_string(),
+            folder: folder.to_string(),
             bearer,
             current: Mutex::new(None),
             removed: AtomicBool::new(false),
@@ -354,8 +374,8 @@ impl<B: Bearer> HostedStore<B> {
         })
     }
 
-    /// Whether the service last refused credentials because the bearer is no longer in the
-    /// network: a device that was revoked, or a member who left or was removed.
+    /// Whether the service last refused credentials because the bearer no longer has access to
+    /// the folder: a device that was revoked, or a member who left or was removed.
     pub fn removed(&self) -> bool {
         self.removed.load(Ordering::Relaxed)
     }
@@ -378,7 +398,7 @@ impl<B: Bearer> HostedStore<B> {
         let failed =
             |error: Error| archival_sync::Error::Store(format!("hosted credentials: {}", error.0));
         let token = self.bearer.bearer().await.map_err(failed)?;
-        let path = format!("/networks/{}/credentials", self.network);
+        let path = format!("/folders/{}/credentials", self.folder);
         let minted = self
             .service
             .answer::<Minted>(Method::POST, &path, Some(&token), None)

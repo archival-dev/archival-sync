@@ -8,7 +8,7 @@ struct MainView: View {
         let state = model.state
         Group {
             if state.connected, state.route != .setup {
-                NetworkView()
+                FolderView()
             } else if state.folder != nil {
                 SetupView()
                     .safeAreaInset(edge: .top, spacing: 0) { Banners() }
@@ -28,7 +28,7 @@ private enum Place: Hashable {
     case activity, files, history
 }
 
-private struct NetworkView: View {
+private struct FolderView: View {
     @Environment(Model.self) private var model
 
     var body: some View {

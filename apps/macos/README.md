@@ -32,7 +32,7 @@ NOTARY_PROFILE=<profile> ./release.sh
 
 ## Configuration
 
-`Config/Config.xcconfig` holds the bundle identifier, team, app group, version and `ARCHIVAL_SYNC_FEATURES`. Leave the features empty for an app that syncs with a bucket; set `cloud` for one that joins hosted networks. `ARCHIVAL_SYNC_FEATURES=cloud` in the environment of `build.sh` or `release.sh` does the same for one build. `ARCHIVAL_SYNC_SERVICE` in the app's environment points a `cloud` build at another deployment of the service.
+`Config/Config.xcconfig` holds the bundle identifier, team, app group, version and `ARCHIVAL_SYNC_FEATURES`. Leave the features empty for an app that syncs with a bucket; set `cloud` for one that syncs with the hosted service. `ARCHIVAL_SYNC_FEATURES=cloud` in the environment of `build.sh` or `release.sh` does the same for one build. `ARCHIVAL_SYNC_SERVICE` in the app's environment points a `cloud` build at another deployment of the service.
 
 The app and the Finder extension must be signed by the same team: they meet at `badges.sock` in the app group's container.
 

@@ -1,4 +1,4 @@
-//! A machine in a network: watches a root folder, records its edits on its own branch, syncs with
+//! A machine syncing a folder: watches its root, records its edits on its own branch, syncs with
 //! a remote store, merges, and applies main back to the folder.
 
 pub mod busy;
@@ -93,7 +93,7 @@ pub enum Outcome {
     Deferred(Deferred),
 }
 
-/// Where a file in the folder stands against the network, least settled last.
+/// Where a file in the folder stands against the remote, least settled last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
     /// The content on disk is recorded, pushed, and main's.
@@ -651,7 +651,7 @@ impl<R: Store> Client<R> {
     async fn main_index(&self) -> Result<(Hash, Index)> {
         let main = get_ref(&self.local, &RefName::main())
             .await?
-            .ok_or_else(|| Error::Invalid("network has no main yet".into()))?;
+            .ok_or_else(|| Error::Invalid("the folder has no main yet".into()))?;
         let index = Index::of_commit(&self.local, &Commit::load(&self.local, main).await?).await?;
         Ok((main, index))
     }

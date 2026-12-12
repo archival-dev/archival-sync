@@ -72,7 +72,7 @@ public sealed partial class SettingsWindow : Window
         confirmer.Render(state);
     }
 
-    /// <summary>A synced folder as a card: clicking it shows its network in the main window.</summary>
+    /// <summary>A synced folder as a card: clicking it shows the folder in the main window.</summary>
     private FrameworkElement FolderRow(FolderSummary summary, bool shown)
     {
         var row = new Grid { ColumnSpacing = 8 };

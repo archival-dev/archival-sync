@@ -28,7 +28,7 @@ script pins, into `target/tools`.
 ```powershell
 ./build.ps1                      # x64 and ARM64, bucket setup
 ./build.ps1 -Arch x64 -NoInstaller
-./build.ps1 -Cloud               # the hosted service's app: setup joins a hosted network
+./build.ps1 -Cloud               # the hosted service's app: setup connects the hosted service
 ```
 
 It builds `archival-sync-uniffi` and `archival-sync-explorer` per architecture, writes the C#

@@ -100,7 +100,7 @@ impl Setup {
         open.connect_clicked(move |_| sending.send(Event::OpenFolder));
         let sending = ctx.clone();
         continue_in_browser.connect_clicked(move |_| {
-            sending.send(Event::JoinNetwork {
+            sending.send(Event::ConnectHosted {
                 machine: joining.text().trim().to_string(),
             });
         });

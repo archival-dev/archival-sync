@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         Render(shell.State);
     }
 
-    /// <summary>Brings the window forward and reads the network again.</summary>
+    /// <summary>Brings the window forward and reads the folder again.</summary>
     public void Bring()
     {
         WindowHelp.Bring(this);

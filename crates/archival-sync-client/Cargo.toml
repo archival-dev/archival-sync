@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-# Joining networks on the hosted service in place of connecting a bucket.
+# Syncing folders with the hosted service in place of a bucket.
 cloud = ["dep:archival-sync-hosted"]
 
 [dependencies]

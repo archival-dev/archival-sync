@@ -14,7 +14,7 @@ use std::ops::Range;
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(rename_all = "camelCase")]
-pub struct Network {
+pub struct Heads {
     pub main: Option<String>,
     pub machines: Vec<Machine>,
 }
@@ -169,22 +169,22 @@ async fn index_at<S: Store>(store: &S, main: Hash) -> Result<Index> {
     Index::of_commit(store, &Commit::load(store, main).await?).await
 }
 
-pub async fn network<S: Store>(store: &S) -> Result<Network> {
-    let mut network = Network {
+pub async fn heads<S: Store>(store: &S) -> Result<Heads> {
+    let mut heads = Heads {
         main: None,
         machines: Vec::new(),
     };
     for (name, hash) in store.refs().await? {
         if name == RefName::main() {
-            network.main = Some(hash.to_hex());
+            heads.main = Some(hash.to_hex());
         } else if let Some(id) = name.machine_id() {
-            network.machines.push(Machine {
+            heads.machines.push(Machine {
                 id: id.to_string(),
                 head: hash.to_hex(),
             });
         }
     }
-    Ok(network)
+    Ok(heads)
 }
 
 /// The `limit` most recently active sessions on main, newest first.

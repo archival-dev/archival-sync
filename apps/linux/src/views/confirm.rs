@@ -19,11 +19,11 @@ fn question(confirming: &Confirmation) -> String {
         ResetFolder { path, .. } => ("confirm.reset-folder", "path", path),
         RemoveFolder { path } => ("confirm.remove-folder", "path", path),
         RemoveMember { email } => ("confirm.remove-member", "email", email),
-        OfferNetwork { email } => ("confirm.offer-network", "email", email),
+        OfferOwnership { email } => ("confirm.offer-ownership", "email", email),
         RevokeDevice { name, .. } => ("confirm.revoke-device", "name", name),
-        DeleteNetwork { name, .. } => ("confirm.delete-network", "name", name),
-        LeaveNetwork { name, .. } => ("confirm.leave-network", "name", name),
-        AcceptNetwork { name, .. } => ("confirm.accept-network", "name", name),
+        DeleteFolder { name, .. } => ("confirm.delete-folder", "name", name),
+        LeaveFolder { name, .. } => ("confirm.leave-folder", "name", name),
+        AcceptOwnership { name, .. } => ("confirm.accept-ownership", "name", name),
         DeleteAccount => return t("confirm.delete-account"),
     };
     tv(key, &[(name, value)])
@@ -56,7 +56,7 @@ impl Confirm {
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
-        if let Confirmation::DeleteNetwork { name, .. } = confirming {
+        if let Confirmation::DeleteFolder { name, .. } = confirming {
             let typed = gtk::Entry::new();
             typed.set_placeholder_text(Some(&tv("confirm.typed", &[("text", name)])));
             dialog.set_extra_child(Some(&typed));

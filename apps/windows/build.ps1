@@ -10,7 +10,7 @@ Builds Archival Sync for Windows: the Rust libraries, the C# bindings, the app a
 
 Files are signed when ARCHIVAL_SIGN_THUMBPRINT names a code-signing certificate in the store.
 
--Cloud builds the app for the hosted service: setup joins a hosted network instead of connecting
+-Cloud builds the app for the hosted service: setup connects the hosted service instead of
 a bucket (archival-sync-uniffi's `cloud` feature), as `ARCHIVAL_SYNC_FEATURES=cloud` does on macOS.
 Its installers are named ArchivalSync-cloud-<arch>-setup.exe.
 

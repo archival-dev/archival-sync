@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 namespace ArchivalSync.App.Views;
 
 /// <summary>
-/// Setting up a folder: choosing it, then connecting a bucket or joining a hosted network, or
+/// Setting up a folder: choosing it, then connecting a bucket or the hosted service, or
 /// opening one that is already set up. The fields are drafts the view keeps until sent.
 /// </summary>
 public sealed partial class SetupView : UserControl
@@ -74,5 +74,5 @@ public sealed partial class SetupView : UserControl
     }
 
     private void OnJoin(object sender, RoutedEventArgs e) =>
-        shell.Send(new Event.JoinNetwork(JoinMachine.Text.Trim()));
+        shell.Send(new Event.ConnectHosted(JoinMachine.Text.Trim()));
 }

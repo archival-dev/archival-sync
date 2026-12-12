@@ -171,7 +171,7 @@ pub async fn commit<S: Store>(
 async fn main_state<S: Store>(store: &S) -> Result<(Hash, Commit, Index)> {
     let hash = get_ref(store, &RefName::main())
         .await?
-        .ok_or_else(|| Error::Invalid("network has no main".into()))?;
+        .ok_or_else(|| Error::Invalid("the folder has no main".into()))?;
     let commit = Commit::load(store, hash).await?;
     let index = Index::of_commit(store, &commit).await?;
     Ok((hash, commit, index))
@@ -219,7 +219,7 @@ pub async fn promote<S: Store>(store: &S, author: &Author, path: &str, rev: RevI
     restore(store, author, CommitKind::Promote, path, rev).await
 }
 
-/// Make a folder on main match its state in `source`, any commit in the network. Returns main.
+/// Make a folder on main match its state in `source`, any commit in its history. Returns main.
 pub async fn reset_tree<S: Store>(
     store: &S,
     author: &Author,

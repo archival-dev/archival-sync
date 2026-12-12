@@ -90,17 +90,17 @@ extension Confirmation {
         case .removeFolder(let path): Copy.confirmRemoveFolder(path: path)
         case .removeMember(let email): Copy.confirmRemoveMember(email: email)
         case .revokeDevice(_, let name): Copy.confirmRevokeDevice(name: name)
-        case .deleteNetwork(_, let name): Copy.confirmDeleteNetwork(name: name)
-        case .leaveNetwork(_, let name): Copy.confirmLeaveNetwork(name: name)
-        case .offerNetwork(let email): Copy.confirmOfferNetwork(email: email)
-        case .acceptNetwork(_, let name): Copy.confirmAcceptNetwork(name: name)
+        case .deleteFolder(_, let name): Copy.confirmDeleteFolder(name: name)
+        case .leaveFolder(_, let name): Copy.confirmLeaveFolder(name: name)
+        case .offerOwnership(let email): Copy.confirmOfferOwnership(email: email)
+        case .acceptOwnership(_, let name): Copy.confirmAcceptOwnership(name: name)
         case .deleteAccount: Copy.confirmDeleteAccount
         }
     }
 
     /// What the person types before a change that cannot be undone goes ahead.
     var typed: String? {
-        if case .deleteNetwork(_, let name) = self { name } else { nil }
+        if case .deleteFolder(_, let name) = self { name } else { nil }
     }
 }
 

@@ -36,7 +36,7 @@ async fn eventually<T>(mut check: impl AsyncFnMut() -> Option<T>) -> T {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_watched_folder_syncs_edits_and_shows_the_network() {
+async fn a_watched_folder_syncs_edits_and_shows_them() {
     let dir = tempfile::tempdir().unwrap();
     let (remote, studio, laptop) = (
         dir.path().join("remote"),

@@ -40,17 +40,17 @@ public static class Words
         Confirmation.RemoveFolder c => Copy.T("confirm.remove-folder", ("path", c.Path)),
         Confirmation.RemoveMember c => Copy.T("confirm.remove-member", ("email", c.Email)),
         Confirmation.RevokeDevice c => Copy.T("confirm.revoke-device", ("name", c.Name)),
-        Confirmation.DeleteNetwork c => Copy.T("confirm.delete-network", ("name", c.Name)),
-        Confirmation.LeaveNetwork c => Copy.T("confirm.leave-network", ("name", c.Name)),
-        Confirmation.OfferNetwork c => Copy.T("confirm.offer-network", ("email", c.Email)),
-        Confirmation.AcceptNetwork c => Copy.T("confirm.accept-network", ("name", c.Name)),
+        Confirmation.DeleteFolder c => Copy.T("confirm.delete-folder", ("name", c.Name)),
+        Confirmation.LeaveFolder c => Copy.T("confirm.leave-folder", ("name", c.Name)),
+        Confirmation.OfferOwnership c => Copy.T("confirm.offer-ownership", ("email", c.Email)),
+        Confirmation.AcceptOwnership c => Copy.T("confirm.accept-ownership", ("name", c.Name)),
         Confirmation.DeleteAccount => Copy.T("confirm.delete-account"),
         _ => "",
     };
 
     /// <summary>What the person types before a confirmation goes ahead, where it asks for that.</summary>
     public static string? Typed(Confirmation confirming) =>
-        confirming is Confirmation.DeleteNetwork network ? network.Name : null;
+        confirming is Confirmation.DeleteFolder folder ? folder.Name : null;
 
     /// <summary>The badges a history row carries.</summary>
     public static IReadOnlyList<string> Pills(State state, Graph graph, Node node)

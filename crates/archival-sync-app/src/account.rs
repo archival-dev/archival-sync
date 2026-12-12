@@ -1,10 +1,10 @@
-//! A member's account on the hosted service: their networks, and who and what belongs to one.
+//! A member's account on the hosted service: their folders, and who and what belongs to one.
 
 use crate::{
     host::Answer,
     remote::{self, Remote},
     source::Source,
-    text, Account, App, Confirmation, Connection, Device, DeviceKind, Event, Host, HostedNetwork,
+    text, Account, App, Confirmation, Connection, Device, DeviceKind, Event, Host, HostedFolder,
     Key, Member, NoticeKind, PendingDevice, Route, Standing,
 };
 use archival_sync_hosted::{self as hosted, Bearer, HostedStore, Method, Service};
@@ -66,19 +66,16 @@ impl<H: Host> App<H> {
             .map_err(text)
     }
 
-    /// The id of the network being shown.
-    fn network_name(&self, id: &str) -> String {
-        let networks = self.state().account.and_then(|account| account.networks);
-        let named = networks
-            .unwrap_or_default()
-            .into_iter()
-            .find(|n| n.id == id);
-        named.map(|network| network.name).unwrap_or_default()
+    /// The name of the folder `id`.
+    fn folder_name(&self, id: &str) -> String {
+        let folders = self.state().account.and_then(|account| account.folders);
+        let named = folders.unwrap_or_default().into_iter().find(|f| f.id == id);
+        named.map(|folder| folder.name).unwrap_or_default()
     }
 
     fn current(&self) -> Answer<String> {
         let current = self.state().account.and_then(|account| account.current);
-        Ok(current.ok_or("no network is open")?.id)
+        Ok(current.ok_or("no folder is open")?.id)
     }
 
     async fn signed_in(&self, user: Option<String>) -> Answer<()> {
@@ -87,7 +84,7 @@ impl<H: Host> App<H> {
             account.signed_in = Some(signed_in);
             account.user = user;
             if !signed_in {
-                account.networks = None;
+                account.folders = None;
                 account.invitations = None;
                 account.billing = None;
                 account.invoices = None;
@@ -128,11 +125,11 @@ impl<H: Host> App<H> {
     }
 
     async fn load_account(&self) -> Answer<()> {
-        let networks = self.call(Method::GET, "/networks", None).await?;
+        let folders = self.call(Method::GET, "/folders", None).await?;
         let invitations = self.call(Method::GET, "/invitations", None).await?;
         let billing = self.call(Method::GET, "/account", None).await?;
         self.account(|account| {
-            account.networks = Some(networks);
+            account.folders = Some(folders);
             account.invitations = Some(invitations);
             account.billing = Some(billing);
         });
@@ -151,14 +148,14 @@ impl<H: Host> App<H> {
     }
 
     pub(crate) async fn load_members(&self) -> Answer<()> {
-        let Ok(network) = self.current() else {
+        let Ok(folder) = self.current() else {
             return Ok(());
         };
         let members = self
-            .call(Method::GET, &format!("/networks/{network}/members"), None)
+            .call(Method::GET, &format!("/folders/{folder}/members"), None)
             .await?;
         let devices = self
-            .call(Method::GET, &format!("/networks/{network}/devices"), None)
+            .call(Method::GET, &format!("/folders/{folder}/devices"), None)
             .await?;
         self.account(|account| {
             account.members = Some(members);
@@ -167,7 +164,7 @@ impl<H: Host> App<H> {
         Ok(())
     }
 
-    /// The person left the network they were shown.
+    /// The person left the folder they were shown.
     pub(crate) async fn left(&self) {
         self.account(|account| {
             account.current = None;
@@ -178,19 +175,19 @@ impl<H: Host> App<H> {
         self.settled(loaded);
     }
 
-    /// Shows the network `source` reads; `false` if it could not be read.
+    /// Shows the folder `source` reads; `false` if it could not be read.
     async fn show(&self, source: Source, name: Option<String>, read_only: bool) -> bool {
         let source = Arc::new(source);
         self.update(|state| {
             state.connection = Connection::Connecting;
             state.notice = None;
         });
-        match source.network().await {
-            Ok(network) => {
+        match source.heads().await {
+            Ok(heads) => {
                 *self.source.lock().unwrap() = Some(source);
                 self.update(|state| {
                     state.connection = Connection::Connected;
-                    state.network = Some(network);
+                    state.heads = Some(heads);
                     state.name = name;
                     state.read_only = read_only;
                 });
@@ -216,21 +213,21 @@ impl<H: Host> App<H> {
 
     async fn open(&self, id: &str) -> Answer<()> {
         let account = self.state().account.unwrap_or_default();
-        let networks = account.networks.unwrap_or_default();
-        let network = networks.into_iter().find(|network| network.id == id);
-        let network = network.ok_or("not a network of this account")?;
-        let location = format!("{}/{}", self.host.service(), network.id);
+        let folders = account.folders.unwrap_or_default();
+        let folder = folders.into_iter().find(|folder| folder.id == id);
+        let folder = folder.ok_or("not a folder of this account")?;
+        let location = format!("{}/{}", self.host.service(), folder.id);
         let bearer: Arc<dyn Bearer> = Arc::new(SessionBearer(self.host.clone()));
         let store = HostedStore::new(&location, bearer).map_err(text)?;
         let remote = Remote::new(store, self.machine(), account.user.unwrap_or_default());
         let source = Source::Remote(Box::new(remote));
         self.account(|account| account.opening = true);
-        let read_only = network.standing != Standing::Ok;
+        let read_only = folder.standing != Standing::Ok;
         if self
-            .show(source, Some(network.name.clone()), read_only)
+            .show(source, Some(folder.name.clone()), read_only)
             .await
         {
-            self.account(|account| account.current = Some(network));
+            self.account(|account| account.current = Some(folder));
             if self.state().route == Route::Members {
                 self.load().await;
             }
@@ -239,13 +236,22 @@ impl<H: Host> App<H> {
         Ok(())
     }
 
-    async fn approve(&self, network: &str) -> Answer<()> {
+    async fn approve(&self, folder: Option<String>) -> Answer<()> {
         let pending = self.state().account.and_then(|account| account.enrollment);
         let Some(PendingDevice {
-            code, kind, name, ..
+            code,
+            kind,
+            name,
+            folder: synced,
+            ..
         }) = pending
         else {
             return Ok(());
+        };
+        let target = match (folder, kind, synced) {
+            (Some(folder), _, _) => hosted::Target::Existing(folder),
+            (None, DeviceKind::Machine, Some(synced)) => hosted::Target::New(synced),
+            (None, _, _) => return Err("choose a folder".into()),
         };
         let kind = match kind {
             DeviceKind::Machine => hosted::Kind::Machine,
@@ -253,7 +259,7 @@ impl<H: Host> App<H> {
         };
         let token = session(&*self.host).await.map_err(text)?;
         let service = Service::new(&self.host.service());
-        hosted::approve(&service, &token, &code, network, kind, &name)
+        hosted::approve(&service, &token, &code, &target, kind, &name)
             .await
             .map_err(text)?;
         self.host.remember(Key::Enrollment, None);
@@ -275,20 +281,14 @@ impl<H: Host> App<H> {
                     self.host.sign_out().await;
                     self.signed_in(None).await?;
                 }
-                Event::OpenNetwork { network } => self.open(&network).await?,
-                Event::CreateNetwork { name } => {
-                    let _: Value = self
-                        .call(Method::POST, "/networks", Some(json!({ "name": name })))
-                        .await?;
-                    self.load_account().await?;
-                }
-                Event::AcceptInvitation { network } => {
-                    let path = format!("/networks/{network}/accept");
+                Event::OpenHosted { folder } => self.open(&folder).await?,
+                Event::AcceptInvitation { folder } => {
+                    let path = format!("/folders/{folder}/accept");
                     let _: Value = self.call(Method::POST, &path, None).await?;
                     self.load_account().await?;
                 }
                 Event::Invite { email } => {
-                    let path = format!("/networks/{}/members", self.current()?);
+                    let path = format!("/folders/{}/members", self.current()?);
                     let body = json!({ "email": email });
                     let members: Vec<Member> = self.call(Method::POST, &path, Some(body)).await?;
                     self.account(|account| account.members = Some(members));
@@ -305,54 +305,62 @@ impl<H: Host> App<H> {
                     let name = named.map(|device| device.name).unwrap_or_default();
                     self.confirm(Confirmation::RevokeDevice { device, name });
                 }
-                Event::Enroll { code, kind, name } => {
+                Event::Enroll {
+                    code,
+                    kind,
+                    name,
+                    folder,
+                } => {
                     let pending = PendingDevice {
                         code,
                         kind,
                         name,
+                        folder,
                         approved: false,
                     };
                     let saved = serde_json::to_string(&pending).ok();
                     self.host.remember(Key::Enrollment, saved.as_deref());
                     self.account(|account| account.enrollment = Some(pending));
                 }
-                Event::ApproveEnrollment { network } => self.approve(&network).await?,
+                Event::ApproveEnrollment { folder } => self.approve(folder).await?,
                 Event::DismissEnrollment => {
                     self.host.remember(Key::Enrollment, None);
                     self.account(|account| account.enrollment = None);
                 }
                 Event::Subscribe => self.visit("/account/checkout").await?,
                 Event::ManageBilling => self.visit("/account/portal").await?,
-                Event::DeleteNetwork { network } => {
-                    let name = self.network_name(&network);
-                    self.confirm(Confirmation::DeleteNetwork { network, name });
+                Event::DeleteFolder { folder } => {
+                    let name = self.folder_name(&folder);
+                    self.confirm(Confirmation::DeleteFolder { folder, name });
                 }
-                Event::LeaveNetwork { network } => {
-                    let name = self.network_name(&network);
-                    self.confirm(Confirmation::LeaveNetwork { network, name });
+                Event::LeaveFolder { folder } => {
+                    let name = self.folder_name(&folder);
+                    self.confirm(Confirmation::LeaveFolder { folder, name });
                 }
-                Event::DeclineInvitation { network } => {
-                    let path = format!("/networks/{network}/decline");
+                Event::DeclineInvitation { folder } => {
+                    let path = format!("/folders/{folder}/decline");
                     let invitations = self.call(Method::POST, &path, None).await?;
                     self.account(|account| account.invitations = Some(invitations));
                 }
-                Event::RenameNetwork { name } => {
-                    let path = format!("/networks/{}", self.current()?);
+                Event::RenameFolder { name } => {
+                    let path = format!("/folders/{}", self.current()?);
                     let body = json!({ "name": name });
-                    let renamed: HostedNetwork = self.call(Method::PATCH, &path, Some(body)).await?;
+                    let renamed: HostedFolder = self.call(Method::PATCH, &path, Some(body)).await?;
                     self.update(|state| state.name = Some(renamed.name.clone()));
                     self.account(|account| account.current = Some(renamed));
                     self.load_account().await?;
                 }
-                Event::OfferNetwork { email } => self.confirm(Confirmation::OfferNetwork { email }),
+                Event::OfferOwnership { email } => {
+                    self.confirm(Confirmation::OfferOwnership { email })
+                }
                 Event::WithdrawOffer => {
-                    let path = format!("/networks/{}/owner", self.current()?);
+                    let path = format!("/folders/{}/owner", self.current()?);
                     let members: Vec<Member> = self.call(Method::DELETE, &path, None).await?;
                     self.account(|account| account.members = Some(members));
                 }
-                Event::AcceptNetwork { network } => {
-                    let name = self.network_name(&network);
-                    self.confirm(Confirmation::AcceptNetwork { network, name });
+                Event::AcceptOwnership { folder } => {
+                    let name = self.folder_name(&folder);
+                    self.confirm(Confirmation::AcceptOwnership { folder, name });
                 }
                 Event::DeleteAccount => self.confirm(Confirmation::DeleteAccount),
                 _ => {}
@@ -367,29 +375,29 @@ impl<H: Host> App<H> {
         let result: Answer<()> = async {
             match confirmed {
                 Confirmation::RemoveMember { email } => {
-                    let path = format!("/networks/{}/members", self.current()?);
+                    let path = format!("/folders/{}/members", self.current()?);
                     let body = json!({ "email": email });
                     let members: Vec<Member> = self.call(Method::DELETE, &path, Some(body)).await?;
                     self.account(|account| account.members = Some(members));
                 }
                 Confirmation::RevokeDevice { device, .. } => {
-                    let path = format!("/networks/{}/devices/{device}", self.current()?);
+                    let path = format!("/folders/{}/devices/{device}", self.current()?);
                     let devices: Vec<Device> = self.call(Method::DELETE, &path, None).await?;
                     self.account(|account| account.devices = Some(devices));
                 }
-                Confirmation::DeleteNetwork { network, .. } => {
-                    let path = format!("/networks/{network}");
+                Confirmation::DeleteFolder { folder, .. } => {
+                    let path = format!("/folders/{folder}");
                     let _: Value = self.call(Method::DELETE, &path, None).await?;
                     self.load_account().await?;
                 }
-                Confirmation::LeaveNetwork { network, .. } => {
-                    let path = format!("/networks/{network}/leave");
+                Confirmation::LeaveFolder { folder, .. } => {
+                    let path = format!("/folders/{folder}/leave");
                     let _: Value = self.call(Method::POST, &path, None).await?;
                     self.account(|account| {
                         if account
                             .current
                             .as_ref()
-                            .is_some_and(|current| current.id == network)
+                            .is_some_and(|current| current.id == folder)
                         {
                             account.current = None;
                             account.members = None;
@@ -398,15 +406,15 @@ impl<H: Host> App<H> {
                     });
                     self.load_account().await?;
                 }
-                Confirmation::OfferNetwork { email } => {
-                    let path = format!("/networks/{}/owner", self.current()?);
+                Confirmation::OfferOwnership { email } => {
+                    let path = format!("/folders/{}/owner", self.current()?);
                     let body = json!({ "email": email });
                     let members: Vec<Member> = self.call(Method::POST, &path, Some(body)).await?;
                     self.account(|account| account.members = Some(members));
                 }
-                Confirmation::AcceptNetwork { network, .. } => {
-                    let path = format!("/networks/{network}/owner/accept");
-                    let owned: HostedNetwork = self.call(Method::POST, &path, None).await?;
+                Confirmation::AcceptOwnership { folder, .. } => {
+                    let path = format!("/folders/{folder}/owner/accept");
+                    let owned: HostedFolder = self.call(Method::POST, &path, None).await?;
                     self.account(|account| {
                         if let Some(current) = account.current.as_mut().filter(|c| c.id == owned.id) {
                             *current = owned;

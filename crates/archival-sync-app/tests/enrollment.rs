@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -14,6 +14,7 @@ use std::{
 struct Desk {
     folder: PathBuf,
     service: String,
+    opened: Arc<Mutex<Vec<String>>>,
 }
 
 #[async_trait::async_trait]
@@ -36,6 +37,10 @@ impl Host for Desk {
 
     fn service(&self) -> String {
         self.service.clone()
+    }
+
+    fn open_url(&self, url: &str) {
+        self.opened.lock().unwrap().push(url.to_string());
     }
 }
 
@@ -60,9 +65,11 @@ fn unapproving() -> (String, Arc<AtomicUsize>) {
 async fn a_pending_enrollment_is_cancelled() {
     let dir = tempfile::tempdir().unwrap();
     let (service, asked) = unapproving();
+    let opened = Arc::new(Mutex::new(Vec::new()));
     let app = App::new(Desk {
         folder: dir.path().to_path_buf(),
         service,
+        opened: opened.clone(),
     });
     app.start().await;
     app.send(Event::ChooseFolder).await;
@@ -70,7 +77,7 @@ async fn a_pending_enrollment_is_cancelled() {
     let joining = tokio::spawn({
         let app = app.clone();
         async move {
-            app.send(Event::JoinNetwork {
+            app.send(Event::ConnectHosted {
                 machine: "studio".into(),
             })
             .await
@@ -80,6 +87,11 @@ async fn a_pending_enrollment_is_cancelled() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(app.state().folder.unwrap().setting_up);
+    let named = dir.path().file_name().unwrap().to_str().unwrap();
+    let opened = opened.lock().unwrap().clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].contains("&kind=machine&name=studio&folder="));
+    assert!(opened[0].ends_with(named), "the folder is offered under its own name");
 
     app.send(Event::CancelSetup).await;
     let folder = app.state().folder.unwrap();

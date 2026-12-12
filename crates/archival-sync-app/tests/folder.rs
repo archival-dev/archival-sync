@@ -144,7 +144,7 @@ async fn a_folder_is_set_up_synced_and_changed_through_events() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn folders_of_several_networks_are_added_shown_and_removed() {
+async fn folders_on_several_remotes_are_added_shown_and_removed() {
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
     let (studio, sketches, laptop) = (at("studio"), at("sketches"), at("laptop"));

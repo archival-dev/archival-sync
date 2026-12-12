@@ -1,4 +1,4 @@
-//! Where a network is read from: the folder synced on this machine, or the hosted service.
+//! Where a folder is read from: its copy synced on this machine, or the hosted service.
 
 #[cfg(all(feature = "cloud", not(feature = "folder")))]
 use crate::remote::Remote;
@@ -27,12 +27,12 @@ fn hash(hex: &str) -> Answer<Hash> {
 }
 
 impl Source {
-    pub(crate) async fn network(&self) -> Answer<ui::Network> {
+    pub(crate) async fn heads(&self) -> Answer<ui::Heads> {
         match self {
             #[cfg(feature = "folder")]
-            Source::Folder(folder) => folder.network().await.map_err(text),
+            Source::Folder(folder) => folder.heads().await.map_err(text),
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
-            Source::Remote(remote) => remote.network().await,
+            Source::Remote(remote) => remote.heads().await,
         }
     }
 

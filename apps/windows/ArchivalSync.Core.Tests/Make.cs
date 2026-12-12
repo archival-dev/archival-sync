@@ -20,7 +20,7 @@ internal static class Make
             Name: null,
             ReadOnly: readOnly,
             Route: route ?? new Route.Activity(),
-            Network: null,
+            Heads: null,
             Sessions: null,
             Listing: listing,
             Graph: graph,

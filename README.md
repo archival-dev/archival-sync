@@ -68,9 +68,9 @@ our web interface and apps.
 - `crates/archival-sync-fs` — `FsStore`, a store in a directory.
 - `crates/archival-sync-s3` — `S3Store`, a store in an S3 or R2 bucket.
 - `crates/archival-sync-hosted` — the hosted service's API, and a store in a
-  network it hosts.
-- `crates/archival-sync-client` — a machine in a network: capture, sync, apply
-  main, pins.
+  folder it hosts.
+- `crates/archival-sync-client` — a machine syncing a folder: capture, sync,
+  apply main, pins.
 - `crates/archival-sync-app` — the app itself: its state, the events a person
   can send it, and everything that happens between the two. Each host below
   draws the state and sends events.
@@ -97,11 +97,11 @@ UI keeps nothing of its own.
 Features choose what the app does, and a build enables `folder`, `cloud` or
 both:
 
-- `folder` — keeps folders on this machine synced, each with its own network,
+- `folder` — keeps folders on this machine synced, each with its own remote,
   and checks revisions out into them.
 - `cloud` — the hosted service in place of a bucket: with `folder`, setup
   enrolls the machine with the service; without, the app signs in and shows the
-  account's networks, members and devices.
+  account's folders, members and devices.
 - `wasm` — the bindings a browser page drives the app through.
 - `typescript` — `cargo test -p archival-sync-app --features typescript,folder
   --lib export_types` writes `State` and `Event` as TypeScript to the file
@@ -138,13 +138,13 @@ bucket that already exists.
 
 ## Connecting a bucket
 
-A network lives in a bucket: every machine that connects to the same bucket and
-prefix is a member of it, and replicates it. The desktop app's setup asks for
+A folder lives in a bucket: every machine that connects to the same bucket and
+prefix syncs it, and replicates it. The desktop app's setup asks for
 the bucket's endpoint, region, name, prefix and an access key.
 
 ## Collaboration
 
-Every machine in a network can change, reset and promote any file. Each machine
+Every machine syncing a folder can change, reset and promote any file in it. Each machine
 records its edits on its own branch, and main is worked out from all of them, so
 any two machines with the same commits agree on main.
 
@@ -169,26 +169,26 @@ any two machines with the same commits agree on main.
   the bucket's key is an equal member until the key is changed. On the hosted
   service the machine's id is its device's and the name is that of the member
   who approved it.
-- **Removal from a hosted network.** A machine whose device is revoked, or whose
-  member leaves or is removed, stops syncing its folder when the service next
-  refuses it credentials, and shows that it is no longer in the network. Its
-  files stay, and so does what it had pushed.
+- **Removal from a hosted folder.** A machine whose device is revoked, or whose
+  member leaves or is removed, stops syncing the folder when the service next
+  refuses it credentials, and shows that it was removed. Its files stay, and so
+  does what it had pushed.
 
 ## Desktop apps
 
 Each platform has its own app, and all three draw the same `State` and send the
 same `Event`s. The app lives in the menu bar on macOS and the system tray on
 Windows and Linux, and keeps any number of folders synced, each with its own
-network. Its window, which shows one folder's network at a time, opens by itself
-only while no folder is set up. Setup asks for a folder, then either connects it
-to a bucket (storing the access key in the folder's `.archival-sync`) or opens a
-folder that is already a member of a network. A folder cannot be a synced
-folder, be inside one, or hold one.
+remote. Its window, which shows one folder at a time, opens by itself only while
+no folder is set up. Setup asks for a folder, then either connects it to a
+bucket (storing the access key in the folder's `.archival-sync`) or opens a
+folder that was set up before. A folder cannot be a synced folder, be inside
+one, or hold one.
 
 Settings is a window of its own. It lists the synced folders, shows another
-one's network, adds a folder, and stops syncing one. A folder that is no longer
-synced keeps its files and its `.archival-sync`, has no badges, and can be added
-again as a folder that is already a member of a network.
+one, adds a folder, and stops syncing one. A folder that is no longer synced
+keeps its files and its `.archival-sync`, has no badges, and can be added again
+as a folder that was set up before.
 
 ## macOS app
 
@@ -252,8 +252,7 @@ launched again. The window refreshes when it is shown and every 15 seconds
 while it is. Its header bar shows a spinner while the app is loading or
 working, and a warning whose tooltip is the error when the folder's last sync
 failed. Settings is its own window, opened from the status icon's menu or the
-window's menu; choosing a folder there shows that folder's network in the main
-window. The Flatpak has access to the home folder, because a folder is watched
+window's menu; choosing a folder there shows that folder in the main window. The Flatpak has access to the home folder, because a folder is watched
 in place.
 
 The `.deb` also installs the file manager extension and its emblems, described
@@ -280,8 +279,8 @@ GNOME Files, Nemo and Caja badge it:
 - `error` — not recorded or pushed, and the last sync failed.
 
 A folder has the least settled status of anything in it. Nothing in a folder
-has a status while its network cannot be reached; any other failed sync, a
-network whose owner's plan does not let it sync included, is `error`. In
+has a status while its remote cannot be reached; any other failed sync, a
+hosted folder whose owner's plan does not let it sync included, is `error`. In
 Finder and the Linux file managers, the menu of anything in a synced folder has
 an item that opens its history in the app. The app works the
 statuses out (`App::file_status`, `Host::statuses_changed`); each app
@@ -338,8 +337,10 @@ packages install the SVGs themselves as the emblems. Their labels are the
 
 The `cloud` feature builds an app for the hosted service
 (https://sync.archival.dev): in place of bucket settings, its setup opens the
-browser for a member of a network to approve the machine, and the service mints
-the bucket credentials the machine syncs with. `ARCHIVAL_SYNC_SERVICE` names a
+browser for a member to approve the machine, either into a new folder of theirs
+named after the one it syncs or into a folder they belong to, and the service
+mints the bucket credentials the machine syncs with. A hosted folder is only
+made this way. `ARCHIVAL_SYNC_SERVICE` names a
 deployment other than https://sync.archival.dev.
 
 On macOS set `ARCHIVAL_SYNC_FEATURES = cloud` in

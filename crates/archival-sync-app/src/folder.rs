@@ -131,7 +131,7 @@ fn replaced_shown(replaced: archival_sync_client::Replaced) -> Replaced {
     }
 }
 
-/// How the chosen folder becomes a member of a network.
+/// How the chosen folder starts syncing.
 enum Join {
     /// It already is one.
     Already,
@@ -201,7 +201,7 @@ impl<H: Host> App<H> {
                 .await
             }
             #[cfg(feature = "cloud")]
-            Event::JoinNetwork { machine } => self.set_up(Join::Hosted { machine }).await,
+            Event::ConnectHosted { machine } => self.set_up(Join::Hosted { machine }).await,
             Event::CancelSetup => {
                 self.setup.fetch_add(1, Ordering::SeqCst);
                 self.folder(|folder| folder.setting_up = false);
@@ -441,7 +441,7 @@ impl<H: Host> App<H> {
         Ok(())
     }
 
-    /// Shows the network of the synced folder at `path`.
+    /// Shows the synced folder at `path`.
     async fn show_folder(&self, path: &Path) -> Answer<()> {
         let (source, identity) = {
             let folders = self.folders.lock().unwrap();
@@ -453,7 +453,7 @@ impl<H: Host> App<H> {
         *self.source.lock().unwrap() = Some(source.clone());
         let path = shown(path);
         self.update(|state| {
-            state.network = None;
+            state.heads = None;
             state.sessions = None;
             state.listing = None;
             state.graph = None;
@@ -473,10 +473,10 @@ impl<H: Host> App<H> {
             }
         });
         self.restatus();
-        let network = source.network().await?;
+        let heads = source.heads().await?;
         self.update(|state| {
             state.connection = Connection::Connected;
-            state.network = Some(network);
+            state.heads = Some(heads);
         });
         self.load().await;
         Ok(())
@@ -525,7 +525,7 @@ impl<H: Host> App<H> {
         self.update(|state| {
             state.connection = Connection::None;
             state.name = None;
-            state.network = None;
+            state.heads = None;
             state.sessions = None;
             state.listing = None;
             state.graph = None;
@@ -540,7 +540,7 @@ impl<H: Host> App<H> {
         });
     }
 
-    /// Joins the chosen folder to a network, then shows it.
+    /// Connects the chosen folder, then shows it.
     async fn set_up(&self, join: Join) {
         let Some(chosen) = self.state().folder.and_then(|folder| folder.chosen) else {
             return;
@@ -608,12 +608,13 @@ impl<H: Host> App<H> {
         Ok(())
     }
 
-    /// Opens the browser for a member to approve this machine as `name`, then joins `root` to the
-    /// network they approve it into. `false` where the setup was cancelled first.
+    /// Opens the browser for a member to approve this machine as `name`, then syncs `root` with the
+    /// folder they approve it into. `false` where the setup was cancelled first.
     #[cfg(feature = "cloud")]
     async fn enroll(&self, root: &Path, name: &str, setup: u64) -> Answer<bool> {
         use archival_sync_hosted::{Enrollment, Kind};
-        let enrollment = Enrollment::begin(&self.host.service(), Kind::Machine, name);
+        let folder = root.file_name().and_then(|name| name.to_str());
+        let enrollment = Enrollment::begin(&self.host.service(), Kind::Machine, name, folder);
         self.host.open_url(&enrollment.url);
         let enrolled = loop {
             let polled = enrollment.poll().await;
@@ -636,7 +637,7 @@ impl<H: Host> App<H> {
     }
 }
 
-/// Joins `root` to the network in a bucket, once the bucket answers with these credentials.
+/// Syncs `root` with a bucket, once the bucket answers with these credentials.
 async fn connect_bucket(root: &Path, machine: String, user: String, bucket: Bucket) -> Answer<()> {
     let location = format!("s3://{}/{}", bucket.bucket, bucket.prefix.trim_matches('/'));
     let given = Given(S3Access {

@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub connection: Connection,
-    /// The network's name, where it has one.
+    /// The folder's name, where it has one.
     pub name: Option<String>,
     pub read_only: bool,
     pub route: Route,
-    pub network: Option<ui::Network>,
+    pub heads: Option<ui::Heads>,
     pub sessions: Option<Vec<ui::Session>>,
     pub listing: Option<ui::Listing>,
     pub graph: Option<ui::Graph>,
@@ -126,24 +126,23 @@ pub enum Confirmation {
     RemoveFolder { path: String },
     RemoveMember { email: String },
     RevokeDevice { device: String, name: String },
-    DeleteNetwork { network: String, name: String },
-    LeaveNetwork { network: String, name: String },
-    OfferNetwork { email: String },
-    AcceptNetwork { network: String, name: String },
+    DeleteFolder { folder: String, name: String },
+    LeaveFolder { folder: String, name: String },
+    OfferOwnership { email: String },
+    AcceptOwnership { folder: String, name: String },
     DeleteAccount,
 }
 
-/// The folders this machine keeps synced, the one whose network is shown, and the setup screen
-/// for another.
+/// The folders this machine keeps synced, the one shown, and the setup screen for another.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
-    /// Whether setup joins a hosted network; otherwise it connects a bucket.
+    /// Whether setup connects the hosted service; otherwise it connects a bucket.
     pub cloud: bool,
     pub folders: Vec<FolderSummary>,
-    /// The folder whose network is shown, and who its changes are authored by.
+    /// The folder shown, and who its changes are authored by.
     pub path: Option<String>,
     pub machine: Option<String>,
     pub user: Option<String>,
@@ -152,7 +151,7 @@ pub struct Folder {
     pub replaced: Vec<Replaced>,
     /// The folder picked on the setup screen.
     pub chosen: Option<String>,
-    /// Joining the chosen folder to a network.
+    /// Connecting the chosen folder.
     pub setting_up: bool,
     /// Whether the file manager shows badges; `None` where the person has nothing to turn on.
     pub badges: Option<bool>,
@@ -189,7 +188,7 @@ pub struct Replaced {
 }
 
 /// Where a file or folder inside a synced folder stands, least settled last. A folder has the
-/// least settled status of anything in it. Nothing in a folder has a status while its network
+/// least settled status of anything in it. Nothing in a folder has a status while its remote
 /// cannot be reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -226,7 +225,7 @@ impl FileStatus {
 pub struct Synced {
     pub at_ms: Option<u64>,
     pub error: Option<String>,
-    /// The hosted service no longer counts this machine in the network, and the folder has
+    /// This machine no longer has access to the folder on the hosted service, and the folder has
     /// stopped syncing.
     pub removed: bool,
 }
@@ -239,10 +238,10 @@ pub struct Account {
     /// `None` until the host reports who is signed in.
     pub signed_in: Option<bool>,
     pub user: Option<String>,
-    pub networks: Option<Vec<HostedNetwork>>,
-    pub invitations: Option<Vec<HostedNetwork>>,
-    /// The network being shown.
-    pub current: Option<HostedNetwork>,
+    pub folders: Option<Vec<HostedFolder>>,
+    pub invitations: Option<Vec<HostedFolder>>,
+    /// The folder being shown.
+    pub current: Option<HostedFolder>,
     pub opening: bool,
     pub members: Option<Vec<Member>>,
     pub devices: Option<Vec<Device>>,
@@ -277,7 +276,7 @@ pub enum InvoiceStatus {
     Void,
 }
 
-/// The member's plan and what the networks they own store.
+/// The member's plan and what the folders they own store.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -301,7 +300,7 @@ pub struct Billing {
     /// What a month costs at what is stored now.
     #[serde(default)]
     pub bill_cents: u64,
-    /// When the networks the member owns are deleted unless the account is paid by then.
+    /// When what the folders the member owns store is deleted unless the account is paid by then.
     #[serde(default)]
     pub deletes_at_ms: Option<u64>,
 }
@@ -315,7 +314,7 @@ pub enum Plan {
     Paid,
 }
 
-/// Why an owner's networks do not sync, if they do not.
+/// Why an owner's folders do not sync, if they do not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -333,16 +332,16 @@ pub enum Standing {
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(rename_all = "camelCase")]
-pub struct HostedNetwork {
+pub struct HostedFolder {
     pub id: String,
     pub name: String,
     pub status: Membership,
     #[serde(default)]
     pub bytes: u64,
-    /// Whether the owner's plan lets the network sync.
+    /// Whether the owner's plan lets the folder sync.
     #[serde(default)]
     pub standing: Standing,
-    /// Whether the owner has offered the network to this member.
+    /// Whether the owner has offered the folder to this member.
     #[serde(default)]
     pub offered: bool,
 }
@@ -364,7 +363,7 @@ pub enum Membership {
 pub struct Member {
     pub email: String,
     pub status: Membership,
-    /// Whether the owner has offered the network to this member.
+    /// Whether the owner has offered the folder to this member.
     #[serde(default)]
     pub offered: bool,
 }
@@ -397,5 +396,8 @@ pub struct PendingDevice {
     pub code: String,
     pub kind: DeviceKind,
     pub name: String,
+    /// The name of the folder a machine syncs, which approving it can make a new folder under.
+    #[serde(default)]
+    pub folder: Option<String>,
     pub approved: bool,
 }

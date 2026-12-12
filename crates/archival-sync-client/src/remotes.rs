@@ -61,7 +61,7 @@ impl Credentials for LocalCredentials<'_> {
 }
 
 /// A remote named by a location: a store directory path, `s3://bucket/prefix`, or, with the
-/// `cloud` feature, `hosted+http(s)://service/network` on the hosted service.
+/// `cloud` feature, `hosted+http(s)://service/folder` on the hosted service.
 pub enum Remote {
     Fs(FsStore),
     S3(Box<S3Store>),
@@ -70,7 +70,7 @@ pub enum Remote {
 }
 
 impl Remote {
-    /// Whether the hosted service last answered that this device is no longer in the network.
+    /// Whether the hosted service last answered that this device lost access to the folder.
     pub fn removed(&self) -> bool {
         match self {
             #[cfg(feature = "cloud")]

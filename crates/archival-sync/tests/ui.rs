@@ -19,10 +19,10 @@ fn activity_listing_graph_and_reads() {
         merge::merge(&store).await.unwrap();
         let (main, _, _) = main(&store).await;
 
-        let network = ui::network(&store).await.unwrap();
-        assert_eq!(network.main, Some(main.to_hex()));
+        let heads = ui::heads(&store).await.unwrap();
+        assert_eq!(heads.main, Some(main.to_hex()));
         assert_eq!(
-            network
+            heads
                 .machines
                 .iter()
                 .map(|m| m.id.as_str())

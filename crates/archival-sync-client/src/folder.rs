@@ -1,5 +1,5 @@
-//! A synced folder as an app uses it: one sync or change at a time, a watch loop, and the
-//! network's views read from the local store.
+//! A synced folder as an app uses it: one sync or change at a time, a watch loop, and its views
+//! read from the local store.
 
 use crate::{remote, Client, Credentials, Options, Remote, Result, Summary, STATE_DIR};
 use archival_sync::{ui, Hash, RefName, RevId, Store};
@@ -86,8 +86,8 @@ impl Folder {
             .map(|(_, hash)| hash))
     }
 
-    pub async fn network(&self) -> Result<ui::Network> {
-        Ok(ui::network(self.client.local()).await?)
+    pub async fn heads(&self) -> Result<ui::Heads> {
+        Ok(ui::heads(self.client.local()).await?)
     }
 
     pub async fn activity(&self, limit: usize) -> Result<Vec<ui::Session>> {
@@ -125,7 +125,7 @@ impl Folder {
         let main = self
             .main()
             .await?
-            .ok_or_else(|| crate::Error::Invalid("network has no main yet".into()))?;
+            .ok_or_else(|| crate::Error::Invalid("the folder has no main yet".into()))?;
         Ok(ui::read(self.client.local(), main, path, rev, range).await?)
     }
 
