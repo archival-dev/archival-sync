@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow : Window
         WindowHelp.Dress(this, 640, 560, 400, 320);
         shell.Changed += Render;
         Closed += (_, _) => shell.Changed -= Render;
-        // The brain reads the plan only on its Settings route.
+        // The engine reads the plan only on its Settings route.
         if (shell.State.Folder?.Cloud == true)
         {
             shell.Send(new Event.Navigate(new Route.Settings()));

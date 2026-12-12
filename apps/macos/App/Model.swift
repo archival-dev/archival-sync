@@ -5,28 +5,28 @@ import Observation
 
 typealias AppState = ArchivalSyncKit.State
 
-/// The latest state the brain drew, and the way to send it events. Views keep nothing else.
+/// The latest state the engine drew, and the way to send it events. Views keep nothing else.
 @MainActor
 @Observable
 final class Model {
     private(set) var state: AppState
     @ObservationIgnored var showMain: () -> Void = {}
-    @ObservationIgnored private let brain: Brain
+    @ObservationIgnored private let engine: Engine
 
     init() {
         let shell = Bridge()
-        brain = Brain(shell: shell, configDir: Self.configDirectory, badgeSocket: Self.badgeSocket)
-        state = brain.state()
+        engine = Engine(shell: shell, configDir: Self.configDirectory, badgeSocket: Self.badgeSocket)
+        state = engine.state()
         shell.model = self
     }
 
     func start() async {
-        await brain.start()
-        state = brain.state()
+        await engine.start()
+        state = engine.state()
     }
 
     func send(_ event: Event) {
-        brain.send(event: event)
+        engine.send(event: event)
     }
 
     func reportBadges() {

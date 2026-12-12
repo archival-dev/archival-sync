@@ -4,7 +4,7 @@ use async_channel::Sender;
 use std::{fs, io::Write, path::PathBuf, sync::Arc};
 use tokio::sync::oneshot;
 
-/// What reaches the main loop from the brain's threads and the status icon.
+/// What reaches the main loop from the engine's threads and the status icon.
 pub enum ToUi {
     State(Box<State>),
     ChooseFolder(oneshot::Sender<Option<PathBuf>>),

@@ -50,7 +50,7 @@ Sync, Settings, Quit). The main window opens by itself when no folder is set up,
 of yours is replaced, and when Explorer asks to show a path; a second launch opens the first
 instance's main window. Settings is a window of its own and answers the confirmation to stop
 syncing a folder; every other confirmation is answered in the main window. The windows draw the
-brain's latest `State` and send every action as an `Event`; the main window sends `Refresh` when
+engine's latest `State` and send every action as an `Event`; the main window sends `Refresh` when
 it opens and every 15 seconds while it is visible.
 
 The installer is per-machine: it registers `archival_sync_explorer.dll` (the Explorer overlay

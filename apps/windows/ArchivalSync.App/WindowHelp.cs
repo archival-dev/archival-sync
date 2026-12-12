@@ -61,7 +61,7 @@ internal sealed class Confirmer(AppShell shell, Window owner, ConfirmPlace place
 
     private ContentDialog? dialog;
     private Confirmation? showing;
-    /// <summary>The confirmation last answered, until the brain clears it.</summary>
+    /// <summary>The confirmation last answered, until the engine clears it.</summary>
     private Confirmation? answered;
     /// <summary>Dialogs closing because the state no longer asks; they send no answer.</summary>
     private readonly HashSet<ContentDialog> withdrawn = [];

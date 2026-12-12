@@ -1,6 +1,6 @@
 use archival_sync_app::{At, Connection, Event, Route};
 use archival_sync_client::{init, set_remote, Identity};
-use archival_sync_uniffi::{Brain, Shell, State};
+use archival_sync_uniffi::{Engine, Shell, State};
 use std::{
     fs,
     future::Future,
@@ -88,16 +88,16 @@ fn a_shell_sets_up_a_folder_syncs_it_and_downloads_from_it() {
         downloads: downloads.clone(),
         drawn: Mutex::default(),
     });
-    let brain = Brain::new(desk.clone(), config.display().to_string(), None);
+    let engine = Engine::new(desk.clone(), config.display().to_string(), None);
     assert!(desk.drawn.lock().unwrap().is_none());
-    wait(brain.start());
+    wait(engine.start());
     let first = desk.drawn.lock().unwrap().clone().unwrap();
     assert_eq!(first.connection, Connection::None);
-    assert_eq!(brain.state(), first);
+    assert_eq!(engine.state(), first);
 
-    brain.send(Event::ChooseFolder);
+    engine.send(Event::ChooseFolder);
     eventually(&desk, |state| state.folder.as_ref()?.chosen.clone());
-    brain.send(Event::OpenFolder);
+    engine.send(Event::OpenFolder);
     eventually(&desk, |state| {
         (state.connection == Connection::Connected).then_some(())
     });
@@ -107,14 +107,14 @@ fn a_shell_sets_up_a_folder_syncs_it_and_downloads_from_it() {
     );
 
     fs::write(studio.join("mix.bin"), vec![7u8; 200_000]).unwrap();
-    brain.send(Event::SyncNow);
+    engine.send(Event::SyncNow);
     eventually(&desk, |state| {
         let synced = &state.folder.as_ref()?.synced;
         assert_eq!(synced.error, None);
         synced.at_ms
     });
     assert!(remote.read_dir().unwrap().next().is_some());
-    brain.send(Event::Navigate(Route::Graph {
+    engine.send(Event::Navigate(Route::Graph {
         path: "mix.bin".into(),
         node: None,
     }));
@@ -122,7 +122,7 @@ fn a_shell_sets_up_a_folder_syncs_it_and_downloads_from_it() {
         let graph = state.graph.as_ref()?;
         (graph.path == "mix.bin").then(|| graph.nodes.first().map(|node| node.id.clone()))?
     });
-    brain.send(Event::Download {
+    engine.send(Event::Download {
         path: "mix.bin".into(),
         size: 200_000,
         at: At::Rev(rev),

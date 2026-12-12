@@ -1,4 +1,4 @@
-//! The app for a native UI: a [`Brain`] the UI sends events to, over a [`Shell`] the UI implements
+//! The app for a native UI: a [`Engine`] the UI sends events to, over a [`Shell`] the UI implements
 //! to draw each state and answer for its platform.
 
 pub use archival_sync_app::{Event, State};
@@ -18,8 +18,8 @@ use tokio::runtime::Runtime;
 
 uniffi::setup_scaffolding!();
 
-/// The UI. `render` is called on the brain's threads while it holds its state, so an
-/// implementation hands the state to its UI thread and does not call the [`Brain`] from inside it.
+/// The UI. `render` is called on the engine's threads while it holds its state, so an
+/// implementation hands the state to its UI thread and does not call the [`Engine`] from inside it.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
 pub trait Shell: Send + Sync {
@@ -107,7 +107,7 @@ impl Host for Native {
 }
 
 #[derive(uniffi::Object)]
-pub struct Brain {
+pub struct Engine {
     runtime: Option<Runtime>,
     app: Arc<App<Native>>,
     badges: Arc<Badges>,
@@ -117,8 +117,8 @@ pub struct Brain {
 }
 
 #[uniffi::export]
-impl Brain {
-    /// The app over the folders remembered in `config_dir`. Nothing runs until [`Brain::start`].
+impl Engine {
+    /// The app over the folders remembered in `config_dir`. Nothing runs until [`Engine::start`].
     /// File manager extensions are answered on `badge_socket` where the platform uses a socket.
     #[uniffi::constructor]
     pub fn new(
@@ -156,7 +156,7 @@ impl Brain {
             badges: badges.clone(),
         });
         let _ = asked.set(Arc::downgrade(&app));
-        Arc::new(Brain {
+        Arc::new(Engine {
             runtime: Some(runtime),
             app,
             badges,
@@ -201,13 +201,13 @@ impl Brain {
     }
 }
 
-impl Brain {
+impl Engine {
     fn runtime(&self) -> &Runtime {
         self.runtime.as_ref().expect("a runtime until dropped")
     }
 }
 
-impl Drop for Brain {
+impl Drop for Engine {
     // A foreign runtime may release the last reference on a thread that must not block.
     fn drop(&mut self) {
         if let Some(runtime) = self.runtime.take() {

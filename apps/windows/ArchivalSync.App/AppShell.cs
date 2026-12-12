@@ -7,14 +7,14 @@ using Microsoft.Windows.Storage.Pickers;
 namespace ArchivalSync.App;
 
 /// <summary>
-/// What the brain draws through. It holds the latest state, raises <see cref="Changed"/> on the
-/// UI thread, owns the two windows, and answers the brain's questions with the system pickers.
+/// What the engine draws through. It holds the latest state, raises <see cref="Changed"/> on the
+/// UI thread, owns the two windows, and answers the engine's questions with the system pickers.
 /// </summary>
 public sealed class AppShell : Shell, IDisposable
 {
     private readonly DispatcherQueue ui;
     private readonly Action quit;
-    private readonly Brain brain;
+    private readonly Engine engine;
     /// <summary>How many replaced revisions the last state drawn showed.</summary>
     private long replaced;
 
@@ -23,8 +23,8 @@ public sealed class AppShell : Shell, IDisposable
         this.ui = ui;
         this.quit = quit;
         var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Program.Id);
-        brain = new Brain(this, config, null);
-        State = brain.State();
+        engine = new Engine(this, config, null);
+        State = engine.State();
     }
 
     /// <summary>The state drawn last.</summary>
@@ -36,10 +36,10 @@ public sealed class AppShell : Shell, IDisposable
     public MainWindow? Main { get; private set; }
     public SettingsWindow? Settings { get; private set; }
 
-    public Task StartAsync() => brain.Start();
+    public Task StartAsync() => engine.Start();
 
-    /// <summary>Hands the brain what the person did.</summary>
-    public void Send(Event @event) => brain.Send(@event);
+    /// <summary>Hands the engine what the person did.</summary>
+    public void Send(Event @event) => engine.Send(@event);
 
     public void Quit() => quit();
 
@@ -65,7 +65,7 @@ public sealed class AppShell : Shell, IDisposable
         return Settings;
     }
 
-    // Shell: called on the brain's threads.
+    // Shell: called on the engine's threads.
 
     public void Render(State state) => ui.TryEnqueue(() =>
     {
@@ -141,6 +141,6 @@ public sealed class AppShell : Shell, IDisposable
     {
         Main?.Close();
         Settings?.Close();
-        brain.Dispose();
+        engine.Dispose();
     }
 }

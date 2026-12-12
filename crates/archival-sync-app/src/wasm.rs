@@ -101,13 +101,13 @@ impl Host for Page {
 }
 
 #[wasm_bindgen]
-pub struct Brain(Arc<App<Page>>);
+pub struct Engine(Arc<App<Page>>);
 
 #[wasm_bindgen]
-impl Brain {
+impl Engine {
     #[wasm_bindgen(constructor)]
-    pub fn new(page: Page) -> Brain {
-        Brain(App::new(page))
+    pub fn new(page: Page) -> Engine {
+        Engine(App::new(page))
     }
 
     pub async fn start(&self) {

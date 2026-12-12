@@ -77,26 +77,26 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
         .enable_all()
         .build()
         .expect("the runtime failed to start");
-    let (to_ui, from_brain) = async_channel::unbounded();
-    let asked = badges::Brain::default();
+    let (to_ui, from_engine) = async_channel::unbounded();
+    let asked = badges::Engine::default();
     let badges = badges::server(asked.clone(), to_ui.clone());
-    let brain = App::new(LinuxHost {
+    let engine = App::new(LinuxHost {
         ui: to_ui.clone(),
         config: glib::user_config_dir().join(ID),
         badges: badges.clone(),
     });
-    let _ = asked.set(Arc::downgrade(&brain));
-    runtime.block_on(brain.start());
+    let _ = asked.set(Arc::downgrade(&engine));
+    runtime.block_on(engine.start());
     runtime.spawn(badges::serve(badges));
     let icon = runtime.block_on(tray::spawn(to_ui));
-    let set_up = brain.state().folder.is_some_and(|f| !f.folders.is_empty());
+    let set_up = engine.state().folder.is_some_and(|f| !f.folders.is_empty());
     let hidden = icon.is_some() && set_up;
 
     let handle = runtime.handle().clone();
     let ctx = Ctx {
         send: Rc::new(move |event| {
-            let brain = brain.clone();
-            handle.spawn(async move { brain.send(event).await });
+            let engine = engine.clone();
+            handle.spawn(async move { engine.send(event).await });
         }),
         state: Rc::default(),
     };
@@ -121,7 +121,7 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
     glib::spawn_future_local(async move {
         // The runtime and the icon live as long as the app draws.
         let _keep = (runtime, icon);
-        while let Ok(first) = from_brain.recv().await {
+        while let Ok(first) = from_engine.recv().await {
             let mut latest = None;
             let mut next = Some(first);
             while let Some(message) = next {
@@ -129,7 +129,7 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
                     ToUi::State(state) => latest = Some(state),
                     other => deliver(&running, &drawing, other),
                 }
-                next = from_brain.try_recv().ok();
+                next = from_engine.try_recv().ok();
             }
             if let Some(state) = latest {
                 drawing.render(*state);

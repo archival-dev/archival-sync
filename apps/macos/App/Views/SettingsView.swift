@@ -37,7 +37,7 @@ struct SettingsView: View {
         .navigationTitle(Copy.settingsTitle)
         .confirming(.settings)
         .onAppear {
-            // The brain reads the plan only on its Settings route.
+            // The engine reads the plan only on its Settings route.
             if folder?.cloud == true { model.send(.navigate(.settings)) }
         }
     }

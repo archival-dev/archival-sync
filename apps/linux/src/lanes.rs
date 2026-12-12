@@ -1,4 +1,4 @@
-//! What each row of a history graph draws in its lane strip. The brain gives every node a row,
+//! What each row of a history graph draws in its lane strip. The engine gives every node a row,
 //! a lane and its parents' rows; this cuts the edges between them into one row's worth each.
 
 use archival_sync::ui::Graph;

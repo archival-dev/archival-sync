@@ -207,7 +207,7 @@ release and configuration.
 later on x64 and ARM64. It starts with only a notification-area icon; the main
 window (Activity, Files, History) opens from it, by itself when no folder is set
 up, and when a revision of yours is replaced. Settings is a window of its own.
-The windows draw the brain's latest `State` and send it every action as an
+The windows draw the engine's latest `State` and send it every action as an
 `Event`; they keep only what is being typed and where they are scrolled.
 
 ```powershell

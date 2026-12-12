@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, OnceLock, Weak},
 };
 
-pub type Brain = Arc<OnceLock<Weak<App<LinuxHost>>>>;
+pub type Engine = Arc<OnceLock<Weak<App<LinuxHost>>>>;
 
 const MANAGERS: [&str; 3] = ["nautilus", "nemo", "caja"];
 
@@ -24,10 +24,10 @@ fn socket() -> PathBuf {
     shared.join("badges.sock")
 }
 
-pub fn server(brain: Brain, ui: Sender<ToUi>) -> Arc<Server> {
+pub fn server(engine: Engine, ui: Sender<ToUi>) -> Arc<Server> {
     Server::new(
         move |path| {
-            let app = brain.get()?.upgrade()?;
+            let app = engine.get()?.upgrade()?;
             app.file_status(path).map(FileStatus::as_str)
         },
         move |path| {

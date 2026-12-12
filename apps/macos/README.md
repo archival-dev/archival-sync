@@ -1,6 +1,6 @@
 # Archival Sync for macOS
 
-A SwiftUI app over the brain crate. It draws each `State` the brain gives it and sends `Event`s back; it keeps nothing of its own beyond text being typed into a form.
+A SwiftUI app over the engine crate. It draws each `State` the engine gives it and sends `Event`s back; it keeps nothing of its own beyond text being typed into a form.
 
 ## Build
 
@@ -12,7 +12,7 @@ A SwiftUI app over the brain crate. It draws each `State` the brain gives it and
 ./build.sh Release
 ```
 
-`build.sh` runs `scripts/prebuild.sh` and then `xcodebuild`. Debug links the brain for this Mac's architecture; Release links a universal library. Run `scripts/prebuild.sh` once before opening `ArchivalSync.xcodeproj` in Xcode: the project needs the files it generates. After that, the scheme runs it before every build.
+`build.sh` runs `scripts/prebuild.sh` and then `xcodebuild`. Debug links the engine for this Mac's architecture; Release links a universal library. Run `scripts/prebuild.sh` once before opening `ArchivalSync.xcodeproj` in Xcode: the project needs the files it generates. After that, the scheme runs it before every build.
 
 `scripts/prebuild.sh` generates:
 
@@ -38,7 +38,7 @@ The app and the Finder extension must be signed by the same team: they meet at `
 
 ## Layout
 
-- `App/`: the app. `Model.swift` holds the latest state and implements the brain's `Shell`; `Views/` has one file per screen.
+- `App/`: the app. `Model.swift` holds the latest state and implements the engine's `Shell`; `Views/` has one file per screen.
 - `Config/`: build settings, Info.plist additions and entitlements for both targets.
 - `ArchivalSync.xcodeproj`: two targets, the app and `ArchivalSyncFinder`, which compiles `apps/finder/FinderSync.swift` and is embedded in `Contents/PlugIns`.
-- `ArchivalSyncKit/`: the Swift package that wraps the brain's static library.
+- `ArchivalSyncKit/`: the Swift package that wraps the engine's static library.
