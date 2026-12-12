@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds, signs and packages Archival Sync for download: a Developer ID signed universal app in a
-# disk image, notarized and stapled when NOTARY_PROFILE names a `notarytool store-credentials` profile.
+# disk image. When NOTARY_PROFILE names a `notarytool store-credentials` profile, both the app and the
+# disk image are notarized and stapled.
 # Usage: [NOTARY_PROFILE=…] [SIGNING_IDENTITY="Developer ID Application: …"] release.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,6 +25,16 @@ DIST="${HERE}/build/dist"
 STAGE="${DIST}/stage"
 DMG="${DIST}/Archival Sync ${VERSION}.dmg"
 mkdir -p "${DIST}"
+
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  APP_ZIP="${DIST}/Archival Sync ${VERSION}.zip"
+  rm -f "${APP_ZIP}"
+  ditto -c -k --keepParent "${APP}" "${APP_ZIP}"
+  xcrun notarytool submit "${APP_ZIP}" --keychain-profile "${NOTARY_PROFILE}" --wait
+  rm -f "${APP_ZIP}"
+  xcrun stapler staple "${APP}"
+fi
+
 [ ! -e "${STAGE}" ] || mv "${STAGE}" "${STAGE}.$(date +%s)"
 [ ! -e "${DMG}" ] || mv "${DMG}" "${DMG}.$(date +%s)"
 mkdir -p "${STAGE}"
