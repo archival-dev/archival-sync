@@ -13,8 +13,10 @@ self-contained, for Windows 10 1809 (build 17763) and later on x64 and ARM64.
 
 ## What a build needs
 
-- Visual Studio 2022 (or its Build Tools) with the C++ tools for x64, and for ARM64 builds the
-  `Microsoft.VisualStudio.Component.VC.Tools.ARM64` component, plus a Windows 10/11 SDK.
+- Visual Studio 2022 (or its Build Tools) with the C++ tools for x64, plus a Windows 10/11 SDK.
+  ARM64 builds also need the `Microsoft.VisualStudio.Component.VC.Tools.ARM64` component and
+  the C++ Clang compiler (`Microsoft.VisualStudio.Component.VC.Llvm.Clang`): `aws-lc-sys`
+  assembles its ARM64 code with `clang-cl`, which MSVC cannot do.
 - The .NET 10 SDK.
 - Rust (rustup) with the `x86_64-pc-windows-msvc` target, and `aarch64-pc-windows-msvc` for ARM64.
 - NASM and CMake on the path (for `aws-lc-sys`).
