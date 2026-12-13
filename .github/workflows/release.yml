@@ -16,7 +16,7 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: The tag is the version every app carries
         run: |
           tag="${GITHUB_REF_NAME#v}"
@@ -37,7 +37,7 @@ jobs:
       ARCHIVAL_SYNC_FEATURES: ${{ matrix.features }}
       KEYCHAIN: ${{ github.workspace }}/release.keychain-db
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -83,7 +83,7 @@ jobs:
     needs: version
     runs-on: [self-hosted, windows]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build
         shell: pwsh
         env:
@@ -104,7 +104,7 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
