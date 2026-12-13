@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ArchivalSync.App.UpdateWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:copy="using:ArchivalSync.App">
+    <Grid x:Name="Root" Padding="24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Spacing="12">
+            <TextBlock x:Name="Message" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+            <ProgressBar x:Name="Progress" Maximum="1" Visibility="Collapsed" />
+            <HyperlinkButton x:Name="Notes" Content="{copy:T Key=update.notes}" Padding="0" Visibility="Collapsed" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="SkipButton" Content="{copy:T Key=update.skip}" Click="OnSkip" />
+            <Button x:Name="DismissButton" Click="OnDismiss" />
+            <Button x:Name="InstallButton" Content="{copy:T Key=update.install}" Click="OnInstall"
+                    Style="{StaticResource AccentButtonStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>

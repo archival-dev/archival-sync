@@ -38,6 +38,12 @@
     <ProjectReference Include="..\ArchivalSync.Core\ArchivalSync.Core.csproj" />
   </ItemGroup>
 
+  <!-- What the updater goes by: the key its feeds are signed with, and the edition build.ps1 built. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
+    <AssemblyMetadata Include="Cloud" Value="$(Cloud)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="$(RepoRoot)\assets\icons\icon.ico" Link="Assets\icon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(NativeDir)\archival_sync_uniffi.dll" Link="archival_sync_uniffi.dll" CopyToOutputDirectory="PreserveNewest" />

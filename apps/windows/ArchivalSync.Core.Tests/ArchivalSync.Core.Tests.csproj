@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ArchivalSync.Core\ArchivalSync.Core.csproj" />
+    <ProjectReference Include="..\ArchivalSync.Appcast\ArchivalSync.Appcast.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -112,13 +112,25 @@ jobs:
         shell: pwsh
         env:
           ARCHIVAL_SIGN_THUMBPRINT: ${{ secrets.ARCHIVAL_SIGN_THUMBPRINT }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           ./apps/windows/build.ps1
           ./apps/windows/build.ps1 -Cloud -NoTests
+      - name: An app with an updater is released with its update feeds
+        shell: pwsh
+        run: |
+          $key = "$(([xml](Get-Content apps/windows/Directory.Build.props)).Project.PropertyGroup.UpdatePublicKey)".Trim()
+          $feeds = @(Get-ChildItem apps/windows/dist/appcast-*.xml)
+          if ($key -and $feeds.Count -ne 4) {
+            Write-Host "::error::UpdatePublicKey is set, but $($feeds.Count) of 4 update feeds were written: is SPARKLE_ED_PRIVATE_KEY set?"
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: apps/windows/dist/*-setup.exe
+          path: |
+            apps/windows/dist/*-setup.exe
+            apps/windows/dist/appcast-*
           if-no-files-found: error
 
   linux:

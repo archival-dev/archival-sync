@@ -5,6 +5,10 @@
 ; the Explorer DLL (its DllRegisterServer holds the classes and handler names), starts the app at
 ; sign-in with --background, adds a Start menu shortcut, and restarts Explorer so it loads the
 ; handlers. On upgrade, Restart Manager closes the app and Explorer and reopens them.
+;
+; The app's updater runs a newer installer with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH.
+; /RELAUNCH is this script's own switch: it starts the app again, as it starts at sign-in, for the
+; person who was running it.
 
 #ifndef Arch
   #define Arch "x64"
@@ -68,11 +72,22 @@ Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\ArchivalSync.exe"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\ArchivalSync.exe"; Parameters: "--background"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ArchivalSync.exe"; Flags: runhidden; RunOnceId: "StopApp"
 
 [Code]
+function Relaunch(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;
+
 { Explorer reads the overlay handlers when it starts, so it is restarted for the signed-in person. }
 procedure RestartExplorer();
 var

@@ -14,6 +14,7 @@ public partial class App : Application
     private readonly bool background;
     private AppShell? shell;
     private TrayIcon? tray;
+    private Updates? updates;
 
     public App(bool background)
     {
@@ -28,13 +29,19 @@ public partial class App : Application
         Windows.Win32.PInvoke.SetCurrentProcessExplicitAppUserModelID(Program.Id);
         var ui = DispatcherQueue.GetForCurrentThread();
         shell = new AppShell(ui, Quit);
+        updates = Updates.Create(ui);
         tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico"), Copy.T("app.title"),
-        [
-            (Copy.T("tray.open"), () => shell.OpenMain()),
-            (Copy.T("nav.settings"), () => shell.OpenSettings()),
-            TrayIcon.Separator,
-            (Copy.T("tray.quit"), Quit),
-        ], () => shell.OpenMain());
+            Menu(), () => shell.OpenMain(), Quit);
+        if (updates is not null)
+        {
+            updates.Changed += () =>
+            {
+                if (tray is not null)
+                {
+                    tray.Items = Menu();
+                }
+            };
+        }
         AppInstance.GetCurrent().Activated += (_, _) => ui.TryEnqueue(() => shell.OpenMain());
 
         await shell.StartAsync();
@@ -42,6 +49,27 @@ public partial class App : Application
         {
             shell.OpenMain();
         }
+        updates?.Start();
+    }
+
+    /// <summary>The notification-area menu; it names the newer version once one is found.</summary>
+    private (string Label, Action? Act)[] Menu()
+    {
+        List<(string Label, Action? Act)> items =
+        [
+            (Copy.T("tray.open"), () => shell?.OpenMain()),
+            (Copy.T("nav.settings"), () => shell?.OpenSettings()),
+        ];
+        if (updates is not null)
+        {
+            var label = updates.Available is { } update
+                ? Copy.T("tray.updates.available", ("version", update.Version))
+                : Copy.T("tray.updates");
+            items.Add((label, updates.Check));
+        }
+        items.Add(TrayIcon.Separator);
+        items.Add((Copy.T("tray.quit"), Quit));
+        return [.. items];
     }
 
     /// <summary>Keeps what went wrong in %LOCALAPPDATA%\dev.archival.sync\error.log.</summary>
@@ -62,6 +90,8 @@ public partial class App : Application
     {
         tray?.Dispose();
         tray = null;
+        updates?.Dispose();
+        updates = null;
         shell?.Dispose();
         Exit();
     }

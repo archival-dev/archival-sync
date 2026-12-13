@@ -239,6 +239,15 @@ in `%APPDATA%\dev.archival.sync`. Its words are `copy/en.json`, embedded in `Arc
 `{copy:T Key=…}` and code `Copy.T(key, …)`, and a test fails on any key the app
 names that the file lacks.
 
+The app updates itself. It reads a signed Sparkle appcast from the latest
+published release when it starts and once a day, and "Check for Updates…" in
+the notification-area menu reads it at once. A newer version opens the update
+window; installing it downloads that release's installer, verifies its Ed25519
+signature against the `UpdatePublicKey` in `apps/windows/Directory.Build.props`,
+and runs it silently, which asks for administrator approval and starts the app
+again. An empty `UpdatePublicKey` builds an app without an updater.
+`apps/windows/README.md` covers the feeds and the key.
+
 ## Linux app
 
 `apps/linux` is the app for Linux: GTK 4 and libadwaita widgets that draw each
@@ -366,3 +375,10 @@ EdDSA private key in the `SPARKLE_ED_PRIVATE_KEY` secret. Installed Mac apps
 read the appcast from `releases/latest/download/`, which only serves a
 published release that is not a prerelease, so they are offered a version once
 its draft is published. `apps/macos/README.md` covers making the key pair.
+
+For the Windows app's updates, the `windows` job signs each installer and writes
+its appcast (`appcast-windows-<arch>.xml` and `appcast-cloud-windows-<arch>.xml`,
+each with a `.signature`) with the Ed25519 private key in the
+`SPARKLE_ED_PRIVATE_KEY` secret, and the job fails if `UpdatePublicKey` is set
+and the feeds are missing. The appcasts are release assets, so installed apps
+see a release only once it is published, and never a prerelease.

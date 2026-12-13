@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchivalSync.Core.Tests", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchivalSync.App", "ArchivalSync.App\ArchivalSync.App.csproj", "{2EA3DB29-A500-4C7B-B2D6-EA344BFE18FC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchivalSync.Appcast", "ArchivalSync.Appcast\ArchivalSync.Appcast.csproj", "{BA9EC785-A1C2-4B86-939D-478CF62835AB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{2EA3DB29-A500-4C7B-B2D6-EA344BFE18FC}.Release|x64.Build.0 = Release|x64
 		{2EA3DB29-A500-4C7B-B2D6-EA344BFE18FC}.Release|x86.ActiveCfg = Release|x64
 		{2EA3DB29-A500-4C7B-B2D6-EA344BFE18FC}.Release|x86.Build.0 = Release|x64
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|x64.Build.0 = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Debug|x86.Build.0 = Debug|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|x64.ActiveCfg = Release|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|x64.Build.0 = Release|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|x86.ActiveCfg = Release|Any CPU
+		{BA9EC785-A1C2-4B86-939D-478CF62835AB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

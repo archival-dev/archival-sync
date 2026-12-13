@@ -9,7 +9,8 @@ namespace ArchivalSync.App;
 /// <summary>
 /// The notification-area icon, through <c>Shell_NotifyIcon</c>: WinUI 3 has none. A hidden window
 /// on the UI thread takes its clicks; a left click opens the main window and a right click shows
-/// a native menu. The icon is added again when Explorer restarts.
+/// a native menu. The icon is added again when Explorer restarts. When Windows ends the session
+/// or Restart Manager closes the app for an installer, it runs <c>ending</c>.
 /// </summary>
 // WNDCLASSEXW holds the window procedure delegate, which "procedure" keeps alive.
 #pragma warning disable CS8500
@@ -21,18 +22,19 @@ public sealed unsafe class TrayIcon : IDisposable
     /// <summary>A line between menu items.</summary>
     public static readonly (string Label, Action? Act) Separator = ("", null);
 
-    private readonly (string Label, Action? Act)[] items;
     private readonly Action open;
+    private readonly Action ending;
     private readonly string tooltip;
     private readonly WNDPROC procedure;
     private readonly uint taskbarCreated;
     private readonly HICON icon;
     private HWND window;
 
-    public TrayIcon(string iconPath, string tooltip, (string Label, Action? Act)[] items, Action open)
+    public TrayIcon(string iconPath, string tooltip, (string Label, Action? Act)[] items, Action open, Action ending)
     {
-        this.items = items;
+        Items = items;
         this.open = open;
+        this.ending = ending;
         this.tooltip = tooltip;
         procedure = Procedure;
         taskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
@@ -61,6 +63,9 @@ public sealed unsafe class TrayIcon : IDisposable
         }
         Add();
     }
+
+    /// <summary>The menu, top to bottom.</summary>
+    public (string Label, Action? Act)[] Items { get; set; }
 
     private NOTIFYICONDATAW Data()
     {
@@ -99,11 +104,17 @@ public sealed unsafe class TrayIcon : IDisposable
         {
             Add();
         }
+        if (message == PInvoke.WM_ENDSESSION && wParam.Value != 0)
+        {
+            ending();
+            return new LRESULT(0);
+        }
         return PInvoke.DefWindowProc(hwnd, message, wParam, lParam);
     }
 
     private void ShowMenu()
     {
+        var items = Items;
         var menu = PInvoke.CreatePopupMenu();
         for (var i = 0; i < items.Length; i++)
         {

@@ -7,12 +7,15 @@ Builds Archival Sync for Windows: the Rust libraries, the C# bindings, the app a
 2. uniffi-bindgen-cs (archival-dev's fork, pinned by commit) writes ArchivalSync.Core/Generated.
 3. dotnet test runs ArchivalSync.Core.Tests; dotnet publish publishes the app per architecture.
 4. Inno Setup writes apps/windows/dist/ArchivalSync-<arch>-setup.exe.
+5. ArchivalSync.Appcast writes each installer's update feed, appcast-windows-<arch>.xml, beside it.
 
 Files are signed when ARCHIVAL_SIGN_THUMBPRINT names a code-signing certificate in the store.
+The update feeds are written when Directory.Build.props has an UpdatePublicKey and
+SPARKLE_ED_PRIVATE_KEY holds the private half of that key.
 
 -Cloud builds the app for the hosted service: setup connects the hosted service instead of
 a bucket (archival-sync-uniffi's `cloud` feature), as `ARCHIVAL_SYNC_FEATURES=cloud` does on macOS.
-Its installers are named ArchivalSync-cloud-<arch>-setup.exe.
+Its installers are named ArchivalSync-cloud-<arch>-setup.exe and its feeds appcast-cloud-windows-<arch>.xml.
 
 .EXAMPLE
 ./build.ps1                      # x64 and ARM64, with installers
@@ -100,7 +103,9 @@ try {
             "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
     }
     $variant = if ($Cloud) { 'cloud-' } else { '' }
-    $version = ([xml](Get-Content (Join-Path $Windows 'Directory.Build.props'))).Project.PropertyGroup.Version | Select-Object -First 1
+    $props = ([xml](Get-Content (Join-Path $Windows 'Directory.Build.props'))).Project.PropertyGroup
+    $version = $props.Version | Select-Object -First 1
+    $updateKey = "$($props.UpdatePublicKey | Select-Object -First 1)".Trim()
 
     foreach ($cpu in $Arch) {
         Step "dotnet publish ($cpu)"
@@ -108,7 +113,7 @@ try {
         $out = Join-Path $Dist "$cpu\app"
         Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
         dotnet publish (Join-Path $Windows 'ArchivalSync.App') -c $Configuration -r $Rids[$cpu] `
-            -p:Platform=$($Platforms[$cpu]) -p:NativeDir=$release -o $out
+            -p:Platform=$($Platforms[$cpu]) -p:NativeDir=$release -p:Cloud=$("$([bool]$Cloud)".ToLower()) -o $out
         Copy-Item (Join-Path $release 'archival_sync_explorer.dll') (Join-Path $Dist "$cpu\archival_sync_explorer.dll") -Force
         Sign @((Join-Path $out 'ArchivalSync.exe'), (Join-Path $out 'archival_sync_uniffi.dll'), (Join-Path $Dist "$cpu\archival_sync_explorer.dll"))
 
@@ -119,6 +124,17 @@ try {
                 (Join-Path $Windows 'installer\archival-sync.iss')
             Sign @((Join-Path $Dist "ArchivalSync-$variant$cpu-setup.exe"))
             Write-Host "    $(Join-Path $Dist "ArchivalSync-$variant$cpu-setup.exe")"
+        }
+    }
+
+    if ($iscc -and $updateKey) {
+        if ($env:SPARKLE_ED_PRIVATE_KEY) {
+            Step 'update feeds'
+            $edition = if ($Cloud) { @('--cloud') } else { @() }
+            dotnet run --project (Join-Path $Windows 'ArchivalSync.Appcast') -c $Configuration -- $Dist $version @edition
+        }
+        else {
+            Write-Warning 'SPARKLE_ED_PRIVATE_KEY is not set: no update feeds were written, so installed apps cannot be offered these installers.'
         }
     }
 }

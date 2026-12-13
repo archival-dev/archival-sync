@@ -10,6 +10,9 @@
     <NoWarn>$(NoWarn);CS1591;CS0169;CS0414;CS8981</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NetSparkleUpdater.SparkleUpdater" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="$(RepoRoot)\copy\en.json" Link="en.json" LogicalName="en.json" />
   </ItemGroup>
 </Project>
