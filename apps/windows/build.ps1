@@ -74,10 +74,11 @@ try {
         Set-Content $stamp $BindgenRev
     }
 
-    foreach ($arch in $Arch) {
-        Step "cargo build ($arch)"
+    # PowerShell names are case-insensitive: a loop variable named $arch would overwrite $Arch.
+    foreach ($cpu in $Arch) {
+        Step "cargo build ($cpu)"
         $features = if ($Cloud) { @('--features', 'archival-sync-uniffi/cloud') } else { @() }
-        cargo build --release --target $Triples[$arch] -p archival-sync-uniffi -p archival-sync-explorer @features
+        cargo build --release --target $Triples[$cpu] -p archival-sync-uniffi -p archival-sync-explorer @features
     }
 
     Step 'C# bindings'
@@ -101,23 +102,23 @@ try {
     $variant = if ($Cloud) { 'cloud-' } else { '' }
     $version = ([xml](Get-Content (Join-Path $Windows 'Directory.Build.props'))).Project.PropertyGroup.Version | Select-Object -First 1
 
-    foreach ($arch in $Arch) {
-        Step "dotnet publish ($arch)"
-        $release = Join-Path $Root "target\$($Triples[$arch])\release"
-        $out = Join-Path $Dist "$arch\app"
+    foreach ($cpu in $Arch) {
+        Step "dotnet publish ($cpu)"
+        $release = Join-Path $Root "target\$($Triples[$cpu])\release"
+        $out = Join-Path $Dist "$cpu\app"
         Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-        dotnet publish (Join-Path $Windows 'ArchivalSync.App') -c $Configuration -r $Rids[$arch] `
-            -p:Platform=$($Platforms[$arch]) -p:NativeDir=$release -o $out
-        Copy-Item (Join-Path $release 'archival_sync_explorer.dll') (Join-Path $Dist "$arch\archival_sync_explorer.dll") -Force
-        Sign @((Join-Path $out 'ArchivalSync.exe'), (Join-Path $out 'archival_sync_uniffi.dll'), (Join-Path $Dist "$arch\archival_sync_explorer.dll"))
+        dotnet publish (Join-Path $Windows 'ArchivalSync.App') -c $Configuration -r $Rids[$cpu] `
+            -p:Platform=$($Platforms[$cpu]) -p:NativeDir=$release -o $out
+        Copy-Item (Join-Path $release 'archival_sync_explorer.dll') (Join-Path $Dist "$cpu\archival_sync_explorer.dll") -Force
+        Sign @((Join-Path $out 'ArchivalSync.exe'), (Join-Path $out 'archival_sync_uniffi.dll'), (Join-Path $Dist "$cpu\archival_sync_explorer.dll"))
 
         if ($iscc) {
-            Step "installer ($arch)"
-            & $iscc /Q "/DArch=$arch" "/DVersion=$version" "/DAppDir=$out" `
-                "/DExplorerDll=$(Join-Path $Dist "$arch\archival_sync_explorer.dll")" "/DOutputDir=$Dist" "/FArchivalSync-$variant$arch-setup" `
+            Step "installer ($cpu)"
+            & $iscc /Q "/DArch=$cpu" "/DVersion=$version" "/DAppDir=$out" `
+                "/DExplorerDll=$(Join-Path $Dist "$cpu\archival_sync_explorer.dll")" "/DOutputDir=$Dist" "/FArchivalSync-$variant$cpu-setup" `
                 (Join-Path $Windows 'installer\archival-sync.iss')
-            Sign @((Join-Path $Dist "ArchivalSync-$variant$arch-setup.exe"))
-            Write-Host "    $(Join-Path $Dist "ArchivalSync-$variant$arch-setup.exe")"
+            Sign @((Join-Path $Dist "ArchivalSync-$variant$cpu-setup.exe"))
+            Write-Host "    $(Join-Path $Dist "ArchivalSync-$variant$cpu-setup.exe")"
         }
     }
 }
