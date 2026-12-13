@@ -48,3 +48,13 @@ assets = [
     ["../finder/badges/checked-out.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-checked-out.svg", "644"],
     ["../finder/badges/error.svg", "usr/share/icons/hicolor/scalable/emblems/dev.archival.sync.badge-error.svg", "644"],
 ]
+
+# The hosted-service build registers https://apt.archival.dev, which carries only this variant.
+[package.metadata.deb.variants.cloud]
+name = "archival-sync"
+features = ["cloud"]
+
+[package.metadata.deb.variants.cloud.merge-assets]
+append = [
+    ["data/apt/archival-sync.sources", "etc/apt/sources.list.d/", "644"],
+]

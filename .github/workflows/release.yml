@@ -115,7 +115,7 @@ jobs:
         run: |
           mkdir dist
           cargo deb -p archival-sync-linux --output dist/
-          cargo deb -p archival-sync-linux --output dist/cloud.deb -- --features cloud
+          cargo deb -p archival-sync-linux --variant cloud --output dist/cloud.deb
           cd dist
           arch="$(dpkg --print-architecture)"
           mv cloud.deb "archival-sync-cloud_${GITHUB_REF_NAME#v}_${arch}.deb"

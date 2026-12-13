@@ -1,0 +1,47 @@
+# Publishes the hosted-service .debs of a published release to https://apt.archival.dev.
+name: apt
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt
+
+jobs:
+  publish:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Download the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release download "${TAG}" --pattern 'archival-sync-cloud_*.deb' --dir debs
+      - name: Build the repository
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y apt-utils
+          gpg --batch --import <<< "${GPG_PRIVATE_KEY}"
+          apps/linux/apt-repo.sh repo debs/*.deb
+      - name: Upload
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_ENDPOINT_URL: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+        run: |
+          aws s3 cp --recursive repo/pool s3://archival-sync-apt/pool
+          # The indexes must not be cached, or they disagree with InRelease.
+          aws s3 cp --recursive --cache-control no-cache repo/dists s3://archival-sync-apt/dists \
+            --exclude stable/InRelease
+          aws s3 cp --cache-control no-cache repo/dists/stable/InRelease s3://archival-sync-apt/dists/stable/InRelease
