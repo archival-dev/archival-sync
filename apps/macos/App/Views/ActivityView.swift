@@ -48,10 +48,15 @@ struct ActivityView: View {
 
     private func row(_ change: Change) -> some View {
         HStack(spacing: 12) {
-            Text(change.path)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Text(change.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if change.deleted {
+                    Badge(Copy.activityChangePurged, .red).fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Text(change.kind.text)
                 .frame(width: 80, alignment: .leading)
             Text(change.size.map(Format.bytes) ?? Copy.activityChangeDeleted)

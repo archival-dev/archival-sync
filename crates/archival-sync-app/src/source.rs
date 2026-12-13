@@ -36,34 +36,52 @@ impl Source {
         }
     }
 
-    pub(crate) async fn activity(&self, limit: usize) -> Answer<Vec<ui::Session>> {
+    pub(crate) async fn owner(&self) -> Answer<bool> {
         match self {
             #[cfg(feature = "folder")]
-            Source::Folder(folder) => folder.activity(limit).await.map_err(text),
+            Source::Folder(folder) => folder.owner().await.map_err(text),
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
-            Source::Remote(remote) => remote.activity(limit).await,
+            Source::Remote(remote) => remote.owner().await,
+        }
+    }
+
+    pub(crate) async fn activity(
+        &self,
+        limit: usize,
+        deleted: ui::Deleted,
+    ) -> Answer<Vec<ui::Session>> {
+        match self {
+            #[cfg(feature = "folder")]
+            Source::Folder(folder) => folder.activity(limit, deleted).await.map_err(text),
+            #[cfg(all(feature = "cloud", not(feature = "folder")))]
+            Source::Remote(remote) => remote.activity(limit, deleted).await,
         }
     }
 
     /// A folder as of `commit`, or as of main.
-    pub(crate) async fn list(&self, commit: Option<&str>, path: &str) -> Answer<ui::Listing> {
+    pub(crate) async fn list(
+        &self,
+        commit: Option<&str>,
+        path: &str,
+        deleted: ui::Deleted,
+    ) -> Answer<ui::Listing> {
         match self {
             #[cfg(feature = "folder")]
             Source::Folder(folder) => folder
-                .list(commit.map(hash).transpose()?, path)
+                .list(commit.map(hash).transpose()?, path, deleted)
                 .await
                 .map_err(text),
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
-            Source::Remote(remote) => remote.list(commit, path).await,
+            Source::Remote(remote) => remote.list(commit, path, deleted).await,
         }
     }
 
-    pub(crate) async fn graph(&self, path: &str) -> Answer<ui::Graph> {
+    pub(crate) async fn graph(&self, path: &str, deleted: ui::Deleted) -> Answer<ui::Graph> {
         match self {
             #[cfg(feature = "folder")]
-            Source::Folder(folder) => folder.graph(path).await.map_err(text),
+            Source::Folder(folder) => folder.graph(path, deleted).await.map_err(text),
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
-            Source::Remote(remote) => remote.graph(path).await,
+            Source::Remote(remote) => remote.graph(path, deleted).await,
         }
     }
 
@@ -114,6 +132,18 @@ impl Source {
                 .map_err(text),
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
             Source::Remote(remote) => remote.reset_folder(path, commit).await,
+        }
+    }
+
+    pub(crate) async fn purge(&self, path: &str) -> Answer<()> {
+        if !self.owner().await? {
+            return Err("only the folder's owner can delete a file with its history".into());
+        }
+        match self {
+            #[cfg(feature = "folder")]
+            Source::Folder(folder) => folder.purge(path).await.map(drop).map_err(text),
+            #[cfg(all(feature = "cloud", not(feature = "folder")))]
+            Source::Remote(remote) => remote.purge(path).await,
         }
     }
 

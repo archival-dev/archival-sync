@@ -6,8 +6,9 @@ use crate::{
     index::Index,
     map::Node,
     merge::merge_mains,
+    purge::{self, Purges, Skip},
     store::{get_verified, has_one},
-    tree, BlobRef, BoxFut, Entry, Hash, RefName, Result, Store,
+    tree, BoxFut, Entry, Hash, RefName, Result, Store,
 };
 use bytes::Bytes;
 use futures::{stream, StreamExt, TryStreamExt};
@@ -25,18 +26,45 @@ pub struct SyncReport {
     pub conflicts: Vec<RefName>,
 }
 
-/// Bring both stores' refs to the same commits, copying whatever chunks each side lacks.
+/// Bring both stores' refs to the same commits, copying whatever chunks each side lacks except
+/// content either side's purges deleted. Purges are copied but not applied; see `purge::settle`.
 pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
-    let refs_a: BTreeMap<RefName, Hash> = a.refs().await?.into_iter().collect();
-    let refs_b: BTreeMap<RefName, Hash> = b.refs().await?.into_iter().collect();
-    let names: BTreeSet<&RefName> = refs_a.keys().chain(refs_b.keys()).collect();
+    let (listed_a, listed_b) = (a.refs().await?, b.refs().await?);
+    let mut purges = Purges::default();
+    purges.add(a, &listed_a).await?;
+    purges.add(b, &listed_b).await?;
+    let (skip_a, skip_b) = (purges.skip(a).await?, purges.skip(b).await?);
+    let refs_a: BTreeMap<RefName, Hash> = listed_a.into_iter().collect();
+    let refs_b: BTreeMap<RefName, Hash> = listed_b.into_iter().collect();
+    let names: BTreeSet<&RefName> = refs_a
+        .keys()
+        .chain(refs_b.keys())
+        .filter(|name| !purge::is_applied(name))
+        .collect();
     let mut report = SyncReport::default();
 
     for name in names {
-        match (refs_a.get(name).copied(), refs_b.get(name).copied()) {
+        let (x, y) = (refs_a.get(name).copied(), refs_b.get(name).copied());
+        if purge::is_published(name) {
+            match (x, y) {
+                (Some(x), None) => {
+                    b.put(x, get_verified(a, x).await?).await?;
+                    let swapped = b.cas_ref(name, None, x).await?;
+                    record(&mut report.pushed, &mut report.conflicts, name, swapped);
+                }
+                (None, Some(y)) => {
+                    a.put(y, get_verified(b, y).await?).await?;
+                    let swapped = a.cas_ref(name, None, y).await?;
+                    record(&mut report.pulled, &mut report.conflicts, name, swapped);
+                }
+                _ => {}
+            }
+            continue;
+        }
+        match (x, y) {
             (x, y) if x == y => {}
             (Some(x), None) => {
-                copy_commit(a, b, x).await?;
+                copy(a, b, x, &purges, &skip_a).await?;
                 record(
                     &mut report.pushed,
                     &mut report.conflicts,
@@ -45,7 +73,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                 );
             }
             (None, Some(y)) => {
-                copy_commit(b, a, y).await?;
+                copy(b, a, y, &purges, &skip_b).await?;
                 record(
                     &mut report.pulled,
                     &mut report.conflicts,
@@ -55,7 +83,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
             }
             (Some(x), Some(y)) => {
                 if has_one(b, x).await? && is_ancestor(b, x, y).await? {
-                    copy_commit(b, a, y).await?;
+                    copy(b, a, y, &purges, &skip_b).await?;
                     record(
                         &mut report.pulled,
                         &mut report.conflicts,
@@ -63,7 +91,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                         a.cas_ref(name, Some(x), y).await?,
                     );
                 } else if has_one(a, y).await? && is_ancestor(a, y, x).await? {
-                    copy_commit(a, b, x).await?;
+                    copy(a, b, x, &purges, &skip_a).await?;
                     record(
                         &mut report.pushed,
                         &mut report.conflicts,
@@ -71,9 +99,9 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                         b.cas_ref(name, Some(y), x).await?,
                     );
                 } else if *name == RefName::main() {
-                    copy_commit(b, a, y).await?;
+                    copy(b, a, y, &purges, &skip_b).await?;
                     let merged = merge_mains(a, x, y).await?;
-                    copy_commit(a, b, merged).await?;
+                    copy(a, b, merged, &purges, &skip_a).await?;
                     record(
                         &mut report.pulled,
                         &mut report.conflicts,
@@ -126,6 +154,17 @@ pub async fn is_ancestor<S: Store>(store: &S, ancestor: Hash, descendant: Hash) 
 
 /// Copy `head` and everything reachable from it that `to` lacks, parents before children.
 pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Result<()> {
+    copy(from, to, head, &Purges::default(), &Skip::default()).await
+}
+
+/// Like `copy_commit`, leaving out content `purges` deleted.
+async fn copy<A: Store, B: Store>(
+    from: &A,
+    to: &B,
+    head: Hash,
+    purges: &Purges,
+    skip: &Skip,
+) -> Result<()> {
     let mut missing: HashMap<Hash, (Bytes, Commit)> = HashMap::new();
     let mut stack = vec![head];
     while let Some(hash) = stack.pop() {
@@ -136,6 +175,13 @@ pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Re
         let commit = Commit::decode(&bytes)?;
         stack.extend(commit.parents.iter().copied());
         missing.insert(hash, (bytes, commit));
+    }
+
+    let mut skip = skip.clone();
+    for (_, commit) in missing.values() {
+        for change in &commit.changes {
+            purges.spare(&mut skip, &change.path, commit.hlc, &change.entry);
+        }
     }
 
     let mut waiting: HashMap<Hash, usize> = HashMap::new();
@@ -155,7 +201,7 @@ pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Re
         .collect();
     while let Some(hash) = ready.pop() {
         let (bytes, commit) = &missing[&hash];
-        copy_contents(from, to, commit).await?;
+        copy_contents(from, to, commit, &skip).await?;
         to.put(hash, bytes.clone()).await?;
         for child in children.get(&hash).into_iter().flatten() {
             let count = waiting.get_mut(child).expect("child is missing");
@@ -168,13 +214,20 @@ pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Re
     Ok(())
 }
 
-async fn copy_contents<A: Store, B: Store>(from: &A, to: &B, commit: &Commit) -> Result<()> {
+async fn copy_contents<A: Store, B: Store>(
+    from: &A,
+    to: &B,
+    commit: &Commit,
+    skip: &Skip,
+) -> Result<()> {
     if !has_one(to, commit.tree).await? {
-        copy_map(from, to, commit.tree, true).await?;
+        copy_map(from, to, commit.tree, Some((skip, String::new()))).await?;
     }
     for change in &commit.changes {
         if let Some(Entry::File { blob, .. }) = &change.entry {
-            copy_blob(from, to, blob).await?;
+            if !skip.contains(&change.path, &blob.hash) && !has_one(to, blob.hash).await? {
+                copy_blob_node(from, to, blob.hash, blob.height).await?;
+            }
         }
     }
     if let Some(index_hash) = commit.index {
@@ -191,7 +244,7 @@ async fn copy_contents<A: Store, B: Store>(from: &A, to: &B, commit: &Commit) ->
             let have = to.has(&roots).await?;
             for (root, have) in roots.into_iter().zip(have) {
                 if !have {
-                    copy_map(from, to, root, false).await?;
+                    copy_map(from, to, root, None).await?;
                 }
             }
             to.put(index_hash, bytes).await?;
@@ -200,12 +253,13 @@ async fn copy_contents<A: Store, B: Store>(from: &A, to: &B, commit: &Commit) ->
     Ok(())
 }
 
-/// Copy a map node `to` lacks. With `dirs`, leaf values are tree entries whose targets are copied.
+/// Copy a map node `to` lacks. With `dirs`, leaf values are the tree entries of the folder at its
+/// path, whose targets are copied unless skipped.
 fn copy_map<'a, A: Store, B: Store>(
     from: &'a A,
     to: &'a B,
     hash: Hash,
-    dirs: bool,
+    dirs: Option<(&'a Skip, String)>,
 ) -> BoxFut<'a, Result<()>> {
     Box::pin(async move {
         let bytes = get_verified(from, hash).await?;
@@ -215,30 +269,38 @@ fn copy_map<'a, A: Store, B: Store>(
                 let have = to.has(&hashes).await?;
                 for (child, have) in hashes.into_iter().zip(have) {
                     if !have {
-                        copy_map(from, to, child, dirs).await?;
+                        copy_map(from, to, child, dirs.clone()).await?;
                     }
                 }
             }
-            Node::Leaf(entries) if dirs => {
-                let entries = entries
-                    .iter()
-                    .map(|(_, v)| tree::decode(v))
-                    .collect::<Result<Vec<_>>>()?;
+            Node::Leaf(entries) if dirs.is_some() => {
+                let (skip, folder) = dirs.expect("checked above");
+                let mut kept = Vec::new();
+                for (name, value) in &entries {
+                    let path = format!("{folder}{}", String::from_utf8_lossy(name));
+                    match tree::decode(value)? {
+                        Entry::File { blob, .. } if skip.contains(&path, &blob.hash) => {}
+                        entry => kept.push((path, entry)),
+                    }
+                }
+                let entries = kept;
                 let hashes: Vec<Hash> = entries
                     .iter()
-                    .map(|e| match e {
+                    .map(|(_, e)| match e {
                         Entry::File { blob, .. } => blob.hash,
                         Entry::Dir { root } => *root,
                     })
                     .collect();
                 let have = to.has(&hashes).await?;
-                for (entry, have) in entries.into_iter().zip(have) {
+                for ((path, entry), have) in entries.into_iter().zip(have) {
                     match entry {
                         _ if have => {}
                         Entry::File { blob, .. } => {
                             copy_blob_node(from, to, blob.hash, blob.height).await?
                         }
-                        Entry::Dir { root } => copy_map(from, to, root, true).await?,
+                        Entry::Dir { root } => {
+                            copy_map(from, to, root, Some((skip, format!("{path}/")))).await?
+                        }
                     }
                 }
             }
@@ -246,13 +308,6 @@ fn copy_map<'a, A: Store, B: Store>(
         }
         to.put(hash, bytes).await
     })
-}
-
-async fn copy_blob<A: Store, B: Store>(from: &A, to: &B, blob: &BlobRef) -> Result<()> {
-    if has_one(to, blob.hash).await? {
-        return Ok(());
-    }
-    copy_blob_node(from, to, blob.hash, blob.height).await
 }
 
 fn copy_blob_node<'a, A: Store, B: Store>(

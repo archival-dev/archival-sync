@@ -19,6 +19,12 @@ struct HistoryView: View {
                         Button(Copy.graphBrowse) {
                             model.send(.navigate(.browser(commit: nil, path: folder(of: graph))))
                         }
+                        if deletable(graph) {
+                            Button(Copy.revisionDeleteHistory, role: .destructive) {
+                                model.send(.deleteWithHistory(path: graph.path))
+                            }
+                            .disabled(model.state.working != nil)
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -48,6 +54,11 @@ struct HistoryView: View {
                 }
             }
         }
+    }
+
+    private func deletable(_ graph: Graph) -> Bool {
+        let state = model.state
+        return state.owner && !state.readOnly && !graph.path.isEmpty && graph.nodes.contains { !$0.deleted }
     }
 }
 
@@ -227,10 +238,11 @@ private struct GraphList: View {
             Text(node.user).foregroundStyle(.secondary)
             Text(node.kind.text).foregroundStyle(.secondary)
             Text(detail(node)).foregroundStyle(.secondary)
-            if node.head { badge(Copy.graphBadgeHead, .green) }
-            if node.tip { badge(Copy.graphBadgeUnmerged, .orange) }
-            if node.detached { badge(Copy.graphBadgeDetached, .gray) }
-            if pinned == node.id { badge(Copy.graphBadgeCheckedOut, .blue) }
+            if node.head { Badge(Copy.graphBadgeHead, .green) }
+            if node.tip { Badge(Copy.graphBadgeUnmerged, .orange) }
+            if node.detached { Badge(Copy.graphBadgeDetached, .gray) }
+            if pinned == node.id { Badge(Copy.graphBadgeCheckedOut, .blue) }
+            if node.deleted { Badge(Copy.graphBadgePurged, .red) }
             Spacer(minLength: 0)
         }
         .lineLimit(1)
@@ -241,14 +253,6 @@ private struct GraphList: View {
     private func detail(_ node: Node) -> String {
         if graph.folder { return Copy.graphRowFiles(count: Int(node.paths)) }
         return node.size.map(Format.bytes) ?? Copy.graphRowDeleted
-    }
-
-    private func badge(_ text: String, _ color: Color) -> some View {
-        Text(text)
-            .font(.caption)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.18), in: Capsule())
     }
 }
 
@@ -262,6 +266,7 @@ private struct RevisionView: View {
         let state = model.state
         let file = !graph.folder
         let path = graph.path
+        let kept = !node.deleted
         Form {
             Section {
                 LabeledContent(Copy.revisionPath, value: path.isEmpty ? Copy.graphRoot : path)
@@ -273,6 +278,9 @@ private struct RevisionView: View {
                 LabeledContent(Copy.revisionUser, value: node.user)
                 LabeledContent(Copy.revisionKind, value: node.kind.text)
                 LabeledContent(Copy.revisionSize, value: size(file: file))
+                if node.deleted {
+                    Text(Copy.revisionPurged).foregroundStyle(.secondary)
+                }
             } header: {
                 HStack {
                     Text(Copy.revisionTitle)
@@ -284,7 +292,7 @@ private struct RevisionView: View {
                 }
             }
             Section {
-                if file, let size = node.size {
+                if file, kept, let size = node.size {
                     Button(Copy.revisionDownload) {
                         model.send(.download(path: path, size: size, at: .rev(node.id)))
                     }
@@ -292,19 +300,19 @@ private struct RevisionView: View {
                 Button(Copy.revisionBrowse) {
                     model.send(.navigate(.browser(commit: node.commit, path: folder(of: graph))))
                 }
-                if file, state.pins != nil, node.size != nil, pinned != node.id {
+                if file, kept, state.pins != nil, node.size != nil, pinned != node.id {
                     Button(Copy.revisionCheckOut) { model.send(.checkOut(path: path, rev: node.id)) }
                 }
                 if pinned != nil {
                     Button(Copy.revisionReturn) { model.send(.returnToMain(path: path)) }
                 }
-                if !state.readOnly, file, node.tip {
+                if !state.readOnly, file, kept, node.tip {
                     Button(Copy.revisionPromote) { model.send(.promote(path: path, rev: node.id)) }
                 }
-                if !state.readOnly, file, node.onMain, !node.head {
+                if !state.readOnly, file, kept, node.onMain, !node.head {
                     Button(Copy.revisionReset) { model.send(.reset(path: path, rev: node.id)) }
                 }
-                if !state.readOnly, !file, node.row > 0 {
+                if !state.readOnly, !file, kept, node.row > 0 {
                     Button(Copy.revisionResetFolder) { model.send(.resetFolder(path: path, commit: node.commit)) }
                 }
             }

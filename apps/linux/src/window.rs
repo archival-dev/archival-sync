@@ -26,6 +26,7 @@ pub struct Ui {
     tab: [gtk::ToggleButton; 3],
     busy: gtk::Spinner,
     failed: gtk::Image,
+    show_deleted: gio::SimpleAction,
     progress: gtk::ProgressBar,
     notice: adw::Banner,
     replaced: gtk::ListBox,
@@ -41,9 +42,19 @@ pub struct Ui {
 }
 
 fn menu() -> gio::Menu {
+    let shown = gio::MenuItem::new(
+        Some(&t("browser.show-deleted")),
+        Some(&action("show-deleted")),
+    );
+    shown.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    let view = gio::Menu::new();
+    view.append_item(&shown);
+    let app = gio::Menu::new();
+    app.append(Some(&t("nav.settings")), Some(&action("settings")));
+    app.append(Some(&t("tray.quit")), Some(&action("quit")));
     let menu = gio::Menu::new();
-    menu.append(Some(&t("nav.settings")), Some(&action("settings")));
-    menu.append(Some(&t("tray.quit")), Some(&action("quit")));
+    menu.append_section(None, &view);
+    menu.append_section(None, &app);
     menu
 }
 
@@ -76,6 +87,15 @@ impl Ui {
         let busy = gtk::Spinner::new();
         let failed = gtk::Image::from_icon_name("dialog-warning-symbolic");
         failed.add_css_class("error");
+        let show_deleted =
+            gio::SimpleAction::new_stateful("show-deleted", None, &false.to_variant());
+        show_deleted.set_enabled(false);
+        let showing = ctx.clone();
+        show_deleted.connect_activate(move |_, _| {
+            let on = !showing.state.borrow().show_deleted;
+            showing.send(Event::ShowDeleted { on });
+        });
+        app.add_action(&show_deleted);
         let more = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
             .menu_model(&menu())
@@ -155,6 +175,7 @@ impl Ui {
             tab,
             busy,
             failed,
+            show_deleted,
             progress,
             notice,
             replaced,
@@ -241,6 +262,9 @@ impl Ui {
             }
         }
         self.tabs.set_visible(connected);
+        self.show_deleted.set_enabled(state.owner);
+        self.show_deleted
+            .set_state(&state.show_deleted.to_variant());
 
         let name = state.name.clone().filter(|_| connected);
         self.title

@@ -4,7 +4,7 @@ use crate::{event::At, host::Answer, platform, text};
 use archival_sync::{
     cache::Cached,
     merge::{self, Author},
-    ui, Hash, Hlc, SessionId, Store,
+    purge, ui, Hash, Hlc, SessionId, Store,
 };
 use archival_sync_hosted::{Bearer, HostedStore};
 use std::{
@@ -88,16 +88,33 @@ impl Remote {
         Ok(heads)
     }
 
-    pub(crate) async fn activity(&self, limit: usize) -> Answer<Vec<ui::Session>> {
+    pub(crate) async fn owner(&self) -> Answer<bool> {
+        self.store.inner().owner().await.map_err(text)
+    }
+
+    pub(crate) async fn activity(
+        &self,
+        limit: usize,
+        deleted: ui::Deleted,
+    ) -> Answer<Vec<ui::Session>> {
         match self.main() {
-            Some(main) => ui::activity(&self.store, main, limit).await.map_err(text),
+            Some(main) => ui::activity(&self.store, main, limit, deleted)
+                .await
+                .map_err(text),
             None => Ok(Vec::new()),
         }
     }
 
-    pub(crate) async fn list(&self, commit: Option<&str>, path: &str) -> Answer<ui::Listing> {
+    pub(crate) async fn list(
+        &self,
+        commit: Option<&str>,
+        path: &str,
+        deleted: ui::Deleted,
+    ) -> Answer<ui::Listing> {
         match commit.map(hash).transpose()?.or(self.main()) {
-            Some(commit) => ui::list(&self.store, commit, path).await.map_err(text),
+            Some(commit) => ui::list(&self.store, commit, path, deleted)
+                .await
+                .map_err(text),
             None => Ok(ui::Listing {
                 commit: String::new(),
                 path: path.to_string(),
@@ -106,9 +123,11 @@ impl Remote {
         }
     }
 
-    pub(crate) async fn graph(&self, path: &str) -> Answer<ui::Graph> {
+    pub(crate) async fn graph(&self, path: &str, deleted: ui::Deleted) -> Answer<ui::Graph> {
         match self.main() {
-            Some(main) => ui::graph(&self.store, main, path).await.map_err(text),
+            Some(main) => ui::graph(&self.store, main, path, deleted)
+                .await
+                .map_err(text),
             None => Ok(ui::Graph {
                 path: path.to_string(),
                 folder: true,
@@ -141,6 +160,13 @@ impl Remote {
 
     pub(crate) async fn promote(&self, path: &str, rev: &str) -> Answer<()> {
         merge::promote(&self.store, &self.author(), path, hash(rev)?)
+            .await
+            .map(drop)
+            .map_err(text)
+    }
+
+    pub(crate) async fn purge(&self, path: &str) -> Answer<()> {
+        purge::start(&self.store, &self.author(), path)
             .await
             .map(drop)
             .map_err(text)

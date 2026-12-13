@@ -121,6 +121,9 @@ public sealed partial class MainWindow : Window
         var busy = progress is null && (state.Loading || state.Working is not null);
         Busy.IsActive = busy;
         Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+
+        ShowDeletedBox.Visibility = state.Owner ? Visibility.Visible : Visibility.Collapsed;
+        ShowDeletedBox.IsChecked = state.ShowDeleted;
     }
 
     private void RenderBars(State state)
@@ -178,4 +181,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnNoticeClosed(InfoBar sender, object args) => shell.Send(new Event.DismissNotice());
+
+    private void OnShowDeleted(object sender, RoutedEventArgs e) =>
+        shell.Send(new Event.ShowDeleted(ShowDeletedBox.IsChecked == true));
 }

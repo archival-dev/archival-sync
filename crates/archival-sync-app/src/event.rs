@@ -33,6 +33,15 @@ pub enum Event {
         path: String,
         commit: String,
     },
+    /// Delete a file or folder and the content of every revision of it everywhere, once confirmed.
+    /// Owners only.
+    DeleteWithHistory {
+        path: String,
+    },
+    /// Show or hide files deleted with their history. Owners only.
+    ShowDeleted {
+        on: bool,
+    },
     Confirm,
     Cancel,
 

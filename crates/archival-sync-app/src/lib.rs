@@ -31,6 +31,7 @@ pub use state::*;
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();
 
+use archival_sync::ui;
 use source::Source;
 use std::{
     fmt::Display,
@@ -57,6 +58,9 @@ enum Action {
     ResetFolder {
         path: String,
         commit: String,
+    },
+    Purge {
+        path: String,
     },
     #[cfg(feature = "folder")]
     CheckOut {
@@ -126,6 +130,27 @@ impl<H: Host> App<H> {
             Event::ResetFolder { path, commit } => {
                 self.confirm(Confirmation::ResetFolder { path, commit })
             }
+            Event::DeleteWithHistory { path } => {
+                let (owner, folder) = {
+                    let state = self.state.lock().unwrap();
+                    let graph = state.graph.as_ref().filter(|graph| graph.path == path);
+                    (state.owner, graph.is_none_or(|graph| graph.folder))
+                };
+                if owner && !path.trim_matches('/').is_empty() {
+                    self.confirm(Confirmation::DeleteWithHistory { path, folder });
+                }
+            }
+            Event::ShowDeleted { on } => {
+                let mut changed = false;
+                self.update(|state| {
+                    let on = on && state.owner;
+                    changed = state.show_deleted != on;
+                    state.show_deleted = on;
+                });
+                if changed {
+                    self.load().await;
+                }
+            }
             Event::Confirm => self.confirmed().await,
             Event::Cancel => self.update(|state| state.confirming = None),
             #[cfg(feature = "folder")]
@@ -185,6 +210,9 @@ impl<H: Host> App<H> {
             Some(Confirmation::ResetFolder { path, commit }) => {
                 self.act(Action::ResetFolder { path, commit }).await
             }
+            Some(Confirmation::DeleteWithHistory { path, .. }) => {
+                self.act(Action::Purge { path }).await
+            }
             #[cfg(feature = "folder")]
             Some(Confirmation::RemoveFolder { path }) => self.remove_folder(&path).await,
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
@@ -203,17 +231,27 @@ impl<H: Host> App<H> {
         self.update(|state| state.loading = true);
         let loaded: Answer<()> = async {
             let pins = source.pins()?;
+            let known = self.state.lock().unwrap().owner;
+            let owner = source.owner().await.unwrap_or(known);
+            let mut deleted = ui::Deleted::Hide;
+            self.update(|state| {
+                state.owner = owner;
+                state.show_deleted &= owner;
+                if state.show_deleted {
+                    deleted = ui::Deleted::Show;
+                }
+            });
             match &route {
                 Route::Activity => {
-                    let sessions = source.activity(SESSIONS_SHOWN).await?;
+                    let sessions = source.activity(SESSIONS_SHOWN, deleted).await?;
                     self.update(|state| state.sessions = Some(sessions));
                 }
                 Route::Browser { commit, path } => {
-                    let listing = source.list(commit.as_deref(), path).await?;
+                    let listing = source.list(commit.as_deref(), path, deleted).await?;
                     self.update(|state| state.listing = Some(listing));
                 }
                 Route::Graph { path, .. } => {
-                    let graph = source.graph(path).await?;
+                    let graph = source.graph(path, deleted).await?;
                     self.update(|state| state.graph = Some(graph));
                 }
                 Route::Members => {
@@ -246,6 +284,8 @@ impl<H: Host> App<H> {
             state.connection = Connection::None;
             state.name = None;
             state.read_only = false;
+            state.owner = false;
+            state.show_deleted = false;
             state.heads = None;
             state.sessions = None;
             state.listing = None;
@@ -323,6 +363,7 @@ impl<H: Host> App<H> {
                 Action::Reset { path, rev } => source.reset(path, rev).await?,
                 Action::Promote { path, rev } => source.promote(path, rev).await?,
                 Action::ResetFolder { path, commit } => source.reset_folder(path, commit).await?,
+                Action::Purge { path } => source.purge(path).await?,
                 #[cfg(feature = "folder")]
                 Action::CheckOut { path, rev } => source.check_out(path, rev).await?,
                 #[cfg(feature = "folder")]

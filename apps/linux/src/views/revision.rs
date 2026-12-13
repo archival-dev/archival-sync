@@ -1,4 +1,4 @@
-use super::{button, graph::folder_of};
+use super::{button, graph::folder_of, label};
 use crate::{
     app::Ctx,
     copy::{self, t, tv},
@@ -11,6 +11,7 @@ use archival_sync_app::{At, Event, Route, State};
 pub struct Revision {
     pub root: gtk::ScrolledWindow,
     facts: [adw::ActionRow; 7],
+    purged: gtk::Label,
     download: gtk::Button,
     check_out: gtk::Button,
     return_to_main: gtk::Button,
@@ -79,6 +80,8 @@ impl Revision {
             fact
         });
 
+        let purged = label(&t("revision.purged"), &["dim-label"]);
+        purged.set_wrap(true);
         let actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
         fn path(graph: &Graph) -> String {
             graph.path.clone()
@@ -150,6 +153,7 @@ impl Revision {
         panel.set_margin_start(12);
         panel.set_margin_end(12);
         panel.append(&group);
+        panel.append(&purged);
         panel.append(&actions);
         let root = gtk::ScrolledWindow::builder()
             .child(&panel)
@@ -158,6 +162,7 @@ impl Revision {
         Revision {
             root,
             facts,
+            purged,
             download,
             check_out,
             return_to_main,
@@ -196,18 +201,22 @@ impl Revision {
         }
 
         let file = !graph.folder;
+        let kept = !node.deleted;
         let pin = state.pins.as_ref().map(|pins| pins.get(&graph.path));
         let writable = !state.read_only;
-        self.download.set_visible(file && node.size.is_some());
+        self.purged.set_visible(node.deleted);
+        self.download
+            .set_visible(kept && file && node.size.is_some());
         let held_here = pin.flatten() == Some(&node.id);
         self.check_out
-            .set_visible(file && pin.is_some() && node.size.is_some() && !held_here);
+            .set_visible(kept && file && pin.is_some() && node.size.is_some() && !held_here);
         self.return_to_main.set_visible(pin.flatten().is_some());
-        self.promote.set_visible(writable && file && node.tip);
+        self.promote
+            .set_visible(kept && writable && file && node.tip);
         self.reset
-            .set_visible(writable && file && node.on_main && !node.head);
+            .set_visible(kept && writable && file && node.on_main && !node.head);
         self.reset_folder
-            .set_visible(writable && graph.folder && node.row > 0);
+            .set_visible(kept && writable && graph.folder && node.row > 0);
         self.actions.set_sensitive(state.working.is_none());
     }
 }

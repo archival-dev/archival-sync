@@ -98,4 +98,17 @@ impl<S: Store> Store for Cached<S> {
     async fn version(&self) -> Result<Option<String>> {
         self.inner.version().await
     }
+
+    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
+        {
+            let mut state = self.state.lock().unwrap();
+            for hash in hashes {
+                if let Some(bytes) = state.chunks.remove(hash) {
+                    state.bytes -= bytes.len() as u64;
+                    state.order.retain(|h| h != hash);
+                }
+            }
+        }
+        self.inner.delete(hashes).await
+    }
 }

@@ -143,13 +143,17 @@ impl Browser {
                 Some(size) => {
                     row.set_title(&entry.name);
                     row.add_suffix(&label(&format::bytes(size), &["numeric", "dim-label"]));
-                    let download = button("browser.download", &[]);
-                    let (sending, path, at) = (ctx.clone(), to.clone(), listing.commit.clone());
-                    download.connect_clicked(move |_| {
-                        let (path, at) = (path.clone(), At::Commit(at.clone()));
-                        sending.send(Event::Download { path, size, at });
-                    });
-                    row.add_suffix(&download);
+                    if entry.deleted {
+                        row.add_suffix(&label(&t("browser.purged"), &["caption", "accent"]));
+                    } else {
+                        let download = button("browser.download", &[]);
+                        let (sending, path, at) = (ctx.clone(), to.clone(), listing.commit.clone());
+                        download.connect_clicked(move |_| {
+                            let (path, at) = (path.clone(), At::Commit(at.clone()));
+                            sending.send(Event::Download { path, size, at });
+                        });
+                        row.add_suffix(&download);
+                    }
                     row.connect_activated(move |_| {
                         ctx.go(Route::Graph {
                             path: to.clone(),

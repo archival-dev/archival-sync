@@ -48,11 +48,12 @@ public sealed partial class HistoryView : UserControl
             Crumbs.ItemsSource = labels;
         }
         Empty.Visibility = graph is { Nodes.Length: 0 } ? Visibility.Visible : Visibility.Collapsed;
+        Show(DeleteButton, graph is not null && Screen.DeletesWithHistory(state, graph), state.Working is null);
 
         // Rebuild the rows only when what they show changed, so the list keeps its scroll.
         var pinned = state.Pins is { } pins && pins.TryGetValue(current.Path, out var held) ? held : "";
         var key = graph is null ? null
-            : $"{graph.Path}|{graph.Folder}|{pinned}|{string.Join(',', graph.Lanes)}|{string.Join(',', graph.Nodes.Select(n => $"{n.Id}{n.Head}{n.Tip}{n.OnMain}"))}";
+            : $"{graph.Path}|{graph.Folder}|{pinned}|{string.Join(',', graph.Lanes)}|{string.Join(',', graph.Nodes.Select(n => $"{n.Id}{n.Head}{n.Tip}{n.OnMain}{n.Deleted}"))}";
         if (key != shown)
         {
             shown = key;
@@ -108,6 +109,7 @@ public sealed partial class HistoryView : UserControl
         SizeText.Text = !graph.Folder
             ? node.Size is { } size ? Format.Bytes(size) : Copy.T("revision.deleted")
             : Copy.T("revision.files", ("count", node.Paths));
+        PurgedText.Visibility = node.Deleted ? Visibility.Visible : Visibility.Collapsed;
 
         var actions = RevisionActions.For(state, graph, node);
         Show(DownloadButton, actions.Download, actions.Enabled);
@@ -195,4 +197,12 @@ public sealed partial class HistoryView : UserControl
     private void OnReset(object sender, RoutedEventArgs e) => Act(RevisionActions.ResetEvent);
 
     private void OnResetFolder(object sender, RoutedEventArgs e) => Act(RevisionActions.ResetFolderEvent);
+
+    private void OnDeleteWithHistory(object sender, RoutedEventArgs e)
+    {
+        if (graph is not null)
+        {
+            shell.Send(RevisionActions.DeleteWithHistoryEvent(graph));
+        }
+    }
 }

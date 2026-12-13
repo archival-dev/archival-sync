@@ -87,6 +87,54 @@ public class ScreenTests
     }
 
     [Fact]
+    public void A_deleted_revision_offers_nothing_that_needs_its_content()
+    {
+        var head = Make.Node(0, head: true);
+        var older = Make.Node(1, deleted: true);
+        var tip = Make.Node(2, lane: 1, onMain: false, tip: true, deleted: true);
+        var file = Make.Graph("a.txt", false, head, older, tip);
+        var state = Make.State(graph: file, pins: new Dictionary<string, string>());
+
+        var gone = RevisionActions.For(state, file, older);
+        Assert.False(gone.Download);
+        Assert.False(gone.CheckOut);
+        Assert.False(gone.Reset);
+        Assert.False(RevisionActions.For(state, file, tip).Promote);
+
+        var folder = Make.Graph("", true, Make.Node(0, head: true, size: null), Make.Node(1, size: null, deleted: true));
+        Assert.False(RevisionActions.For(Make.State(graph: folder), folder, folder.Nodes[1]).ResetFolder);
+    }
+
+    [Fact]
+    public void Only_an_owner_who_can_write_deletes_a_file_with_its_history()
+    {
+        var file = Make.Graph("a.txt", false, Make.Node(0, head: true));
+        var folder = Make.Graph("", true, Make.Node(0, head: true, size: null));
+        Assert.True(Screen.DeletesWithHistory(Make.State(owner: true), file));
+        Assert.False(Screen.DeletesWithHistory(Make.State(owner: true), folder));
+        var sub = Make.Graph("songs", true, Make.Node(0, head: true, size: null));
+        Assert.True(Screen.DeletesWithHistory(Make.State(owner: true), sub));
+        Assert.False(Screen.DeletesWithHistory(Make.State(owner: true, readOnly: true), file));
+        Assert.False(Screen.DeletesWithHistory(Make.State(), file));
+        var gone = Make.Graph("a.txt", false, Make.Node(0, head: true, deleted: true));
+        Assert.False(Screen.DeletesWithHistory(Make.State(owner: true), gone));
+        Assert.Equal(new Event.DeleteWithHistory("a.txt"), RevisionActions.DeleteWithHistoryEvent(file));
+    }
+
+    [Fact]
+    public void A_deleted_revision_is_badged_and_its_confirmation_names_the_path()
+    {
+        var node = Make.Node(0, deleted: true);
+        var graph = Make.Graph("a.txt", false, node);
+        Assert.Contains(Copy.T("graph.badge.purged"), Words.Pills(Make.State(graph: graph), graph, node));
+        Assert.DoesNotContain(Copy.T("graph.badge.purged"), Words.Pills(Make.State(graph: graph), graph, Make.Node(1)));
+        Assert.Equal(Copy.T("confirm.delete-with-history", ("path", "a.txt")),
+            Words.Question(new Confirmation.DeleteWithHistory("a.txt", false)));
+        Assert.Equal(Copy.T("confirm.delete-folder-with-history", ("path", "songs")),
+            Words.Question(new Confirmation.DeleteWithHistory("songs", true)));
+    }
+
+    [Fact]
     public void Revision_events_carry_the_graph_path()
     {
         var node = Make.Node(1, size: 42);

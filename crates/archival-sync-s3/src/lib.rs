@@ -431,6 +431,22 @@ impl Store for S3Store {
             _ => Err(Self::fail("head version", response).await),
         }
     }
+
+    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
+        stream::iter(hashes.iter().copied())
+            .map(|hash| async move {
+                let response = self
+                    .send(Method::DELETE, &self.chunk_key(&hash), &[], &[], Bytes::new())
+                    .await?;
+                match response.status() {
+                    status if status.is_success() || status == StatusCode::NOT_FOUND => Ok(()),
+                    _ => Err(Self::fail("delete", response).await),
+                }
+            })
+            .buffer_unordered(CONCURRENT_REQUESTS)
+            .try_collect()
+            .await
+    }
 }
 
 #[cfg(test)]

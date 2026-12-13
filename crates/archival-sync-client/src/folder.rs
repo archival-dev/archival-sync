@@ -132,17 +132,22 @@ impl Folder {
         Ok(ui::heads(self.client.local()).await?)
     }
 
-    pub async fn activity(&self, limit: usize) -> Result<Vec<ui::Session>> {
+    pub async fn activity(&self, limit: usize, deleted: ui::Deleted) -> Result<Vec<ui::Session>> {
         match self.main().await? {
-            Some(main) => Ok(ui::activity(self.client.local(), main, limit).await?),
+            Some(main) => Ok(ui::activity(self.client.local(), main, limit, deleted).await?),
             None => Ok(Vec::new()),
         }
     }
 
     /// The folder at `commit`, or at main.
-    pub async fn list(&self, commit: Option<Hash>, path: &str) -> Result<ui::Listing> {
+    pub async fn list(
+        &self,
+        commit: Option<Hash>,
+        path: &str,
+        deleted: ui::Deleted,
+    ) -> Result<ui::Listing> {
         match commit.or(self.main().await?) {
-            Some(commit) => Ok(ui::list(self.client.local(), commit, path).await?),
+            Some(commit) => Ok(ui::list(self.client.local(), commit, path, deleted).await?),
             None => Ok(ui::Listing {
                 commit: String::new(),
                 path: path.to_string(),
@@ -151,9 +156,9 @@ impl Folder {
         }
     }
 
-    pub async fn graph(&self, path: &str) -> Result<ui::Graph> {
+    pub async fn graph(&self, path: &str, deleted: ui::Deleted) -> Result<ui::Graph> {
         match self.main().await? {
-            Some(main) => Ok(ui::graph(self.client.local(), main, path).await?),
+            Some(main) => Ok(ui::graph(self.client.local(), main, path, deleted).await?),
             None => Ok(ui::Graph {
                 path: path.to_string(),
                 folder: true,
@@ -193,6 +198,17 @@ impl Folder {
     pub async fn promote(&self, path: &str, rev: RevId) -> Result<Summary> {
         let _turn = self.turn.lock().await;
         self.client.promote(path, rev).await
+    }
+
+    pub async fn purge(&self, path: &str) -> Result<Summary> {
+        let _turn = self.turn.lock().await;
+        self.client.purge(path).await
+    }
+
+    /// Whether this machine's member may delete files with their history: the owner of a hosted
+    /// folder, or anyone holding a bucket's key.
+    pub async fn owner(&self) -> Result<bool> {
+        self.client.remote().owner().await
     }
 
     pub async fn check_out(&self, path: &str, rev: RevId) -> Result<()> {

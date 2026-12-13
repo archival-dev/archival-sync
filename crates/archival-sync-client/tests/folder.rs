@@ -89,13 +89,13 @@ async fn a_watched_folder_syncs_edits_and_shows_them() {
     fs::write(laptop.join("mix.bin"), vec![8u8; 200_000]).unwrap();
     let graph = eventually(async || {
         other.sync().await.unwrap();
-        Some(folder.graph("mix.bin").await.unwrap()).filter(|graph| graph.nodes.len() == 2)
+        Some(folder.graph("mix.bin", Default::default()).await.unwrap()).filter(|graph| graph.nodes.len() == 2)
     })
     .await;
 
-    assert_eq!(folder.activity(10).await.unwrap().len(), 2);
+    assert_eq!(folder.activity(10, Default::default()).await.unwrap().len(), 2);
     assert_eq!(
-        folder.list(None, "").await.unwrap().entries[0].name,
+        folder.list(None, "", Default::default()).await.unwrap().entries[0].name,
         "mix.bin"
     );
     let first = graph

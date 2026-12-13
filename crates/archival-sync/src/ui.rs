@@ -5,10 +5,20 @@ use crate::{
     commit::{Commit, CommitKind, SessionId},
     graph,
     index::{Index, RevRecord},
+    purge::Purges,
+    store::get_ref,
     tree, Entry, Error, Hash, RefName, Result, Store,
 };
 use serde::Serialize;
 use std::ops::Range;
+
+/// What becomes of revisions whose content was deleted with the file's history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Deleted {
+    #[default]
+    Hide,
+    Show,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
@@ -57,6 +67,8 @@ pub struct Change {
     pub size: Option<u64>,
     pub new_bytes: u64,
     pub detached: bool,
+    /// Its content was deleted with the file's history.
+    pub deleted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -89,6 +101,8 @@ pub struct ListingEntry {
     pub path: String,
     /// `None` for a folder.
     pub size: Option<u64>,
+    /// Its content was deleted with the file's history.
+    pub deleted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -130,6 +144,8 @@ pub struct Node {
     /// Not on main and nothing was made from it.
     pub tip: bool,
     pub detached: bool,
+    /// Its content was deleted with the file's history; in a folder's graph, every file it changed.
+    pub deleted: bool,
 }
 
 fn session_id(id: SessionId) -> String {
@@ -152,8 +168,9 @@ fn size(entry: &Option<Entry>) -> Option<u64> {
     }
 }
 
-fn change(record: RevRecord) -> Change {
+fn change(record: RevRecord, deleted: bool) -> Change {
     Change {
+        deleted,
         size: size(&record.entry),
         path: record.path,
         rev: record.rev.to_hex(),
@@ -188,13 +205,29 @@ pub async fn heads<S: Store>(store: &S) -> Result<Heads> {
 }
 
 /// The `limit` most recently active sessions on main, newest first.
-pub async fn activity<S: Store>(store: &S, main: Hash, limit: usize) -> Result<Vec<Session>> {
+pub async fn activity<S: Store>(
+    store: &S,
+    main: Hash,
+    limit: usize,
+    deleted: Deleted,
+) -> Result<Vec<Session>> {
+    let purges = Purges::load(store).await?;
     let index = index_at(store, main).await?;
     let mut sessions = index.sessions(store).await?;
     sessions.sort_by_key(|(id, record)| std::cmp::Reverse((record.last, *id)));
     sessions.truncate(limit);
     let mut out = Vec::with_capacity(sessions.len());
     for (id, record) in sessions {
+        let mut changes: Vec<Change> = Vec::new();
+        for record in index.session_changes(store, id).await? {
+            let hidden = purges.hides_record(store, &index, &record).await?;
+            if !(hidden && deleted == Deleted::Hide) {
+                changes.push(change(record, hidden));
+            }
+        }
+        if changes.is_empty() {
+            continue;
+        }
         out.push(Session {
             id: session_id(id),
             machine: record.machine,
@@ -202,21 +235,24 @@ pub async fn activity<S: Store>(store: &S, main: Hash, limit: usize) -> Result<V
             first_ms: record.first.ms,
             last_ms: record.last.ms,
             new_bytes: record.new_bytes,
-            changes: index
-                .session_changes(store, id)
-                .await?
-                .into_iter()
-                .map(change)
-                .collect(),
+            changes,
         });
     }
     Ok(out)
 }
 
 /// A folder as of `commit`: folders first, then files, each by name.
-pub async fn list<S: Store>(store: &S, commit: Hash, path: &str) -> Result<Listing> {
+pub async fn list<S: Store>(
+    store: &S,
+    commit: Hash,
+    path: &str,
+    deleted: Deleted,
+) -> Result<Listing> {
     let path = path.trim_matches('/');
-    let root = Commit::load(store, commit).await?.tree;
+    let purges = Purges::load(store).await?;
+    let Commit {
+        tree: root, hlc, ..
+    } = Commit::load(store, commit).await?;
     let dir = if path.is_empty() {
         root
     } else {
@@ -225,19 +261,33 @@ pub async fn list<S: Store>(store: &S, commit: Hash, path: &str) -> Result<Listi
             _ => return Err(Error::Invalid(format!("{path} is not a folder"))),
         }
     };
-    let mut entries: Vec<ListingEntry> = tree::list(store, dir)
-        .await?
-        .into_iter()
-        .map(|(name, entry)| ListingEntry {
-            path: if path.is_empty() {
-                name.clone()
-            } else {
-                format!("{path}/{name}")
-            },
-            name,
-            size: size(&Some(entry)),
-        })
-        .collect();
+    let index = match get_ref(store, &RefName::main()).await? {
+        Some(main) if !purges.is_empty() => Some(index_at(store, main).await?),
+        _ => None,
+    };
+    let mut entries = Vec::new();
+    for (name, entry) in tree::list(store, dir).await? {
+        let path = if path.is_empty() {
+            name.clone()
+        } else {
+            format!("{path}/{name}")
+        };
+        let gone = match (&entry, &index) {
+            (Entry::Dir { .. }, _) => purges.hides_folder(&path, hlc),
+            (Entry::File { blob, .. }, Some(index)) => {
+                purges.hides(&path, hlc) || purges.lost(store, index, &path, &blob.hash).await?
+            }
+            (Entry::File { .. }, None) => purges.hides(&path, hlc),
+        };
+        if !(gone && deleted == Deleted::Hide) {
+            entries.push(ListingEntry {
+                path,
+                name,
+                size: size(&Some(entry)),
+                deleted: gone,
+            });
+        }
+    }
     entries.sort_by(|a, b| (a.size.is_some(), &a.name).cmp(&(b.size.is_some(), &b.name)));
     Ok(Listing {
         commit: commit.to_hex(),
@@ -246,8 +296,9 @@ pub async fn list<S: Store>(store: &S, commit: Hash, path: &str) -> Result<Listi
     })
 }
 
-pub async fn graph<S: Store>(store: &S, main: Hash, path: &str) -> Result<Graph> {
-    let laid_out = graph::graph(store, main, path).await?;
+pub async fn graph<S: Store>(store: &S, main: Hash, path: &str, deleted: Deleted) -> Result<Graph> {
+    let purges = Purges::load(store).await?;
+    let laid_out = graph::graph(store, main, path, &purges, deleted == Deleted::Hide).await?;
     Ok(Graph {
         path: path.trim_matches('/').to_string(),
         folder: laid_out.folder,
@@ -272,6 +323,7 @@ pub async fn graph<S: Store>(store: &S, main: Hash, path: &str) -> Result<Graph>
                 on_main: node.on_main,
                 tip: node.tip,
                 detached: node.detached,
+                deleted: node.deleted,
             })
             .collect(),
     })

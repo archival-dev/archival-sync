@@ -344,6 +344,8 @@ struct Minted {
     secret_access_key: String,
     session_token: Option<String>,
     expires_at_ms: u64,
+    #[serde(default)]
+    owner: bool,
 }
 
 /// A folder's bucket prefix, with credentials minted for `bearer` and renewed before they
@@ -353,6 +355,7 @@ pub struct HostedStore<B> {
     folder: String,
     bearer: B,
     current: Mutex<Option<(Arc<S3Store>, u64)>>,
+    owner: AtomicBool,
     removed: AtomicBool,
     unreached: AtomicBool,
 }
@@ -369,6 +372,7 @@ impl<B: Bearer> HostedStore<B> {
             folder: folder.to_string(),
             bearer,
             current: Mutex::new(None),
+            owner: AtomicBool::new(false),
             removed: AtomicBool::new(false),
             unreached: AtomicBool::new(false),
         })
@@ -378,6 +382,12 @@ impl<B: Bearer> HostedStore<B> {
     /// the folder: a device that was revoked, or a member who left or was removed.
     pub fn removed(&self) -> bool {
         self.removed.load(Ordering::Relaxed)
+    }
+
+    /// Whether the bearer's member owns the folder.
+    pub async fn owner(&self) -> archival_sync::Result<bool> {
+        self.store().await?;
+        Ok(self.owner.load(Ordering::Relaxed))
     }
 
     /// Whether the last request never reached the service or the bucket.
@@ -417,6 +427,7 @@ impl<B: Bearer> HostedStore<B> {
             secret_access_key: minted.secret_access_key,
             session_token: minted.session_token,
         })?);
+        self.owner.store(minted.owner, Ordering::Relaxed);
         *self.current.lock().unwrap() = Some((store.clone(), minted.expires_at_ms));
         Ok(store)
     }
@@ -452,5 +463,9 @@ impl<B: Bearer> Store for HostedStore<B> {
 
     async fn version(&self) -> archival_sync::Result<Option<String>> {
         self.store().await?.version().await
+    }
+
+    async fn delete(&self, hashes: &[Hash]) -> archival_sync::Result<()> {
+        self.store().await?.delete(hashes).await
     }
 }

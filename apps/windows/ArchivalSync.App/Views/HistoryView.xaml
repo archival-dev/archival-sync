@@ -16,9 +16,12 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <BreadcrumbBar x:Name="Crumbs" ItemClicked="OnCrumb" />
             <HyperlinkButton Grid.Column="1" Content="{copy:T Key=graph.browse}" Click="OnBrowse" />
+            <Button x:Name="DeleteButton" Grid.Column="2" Content="{copy:T Key=revision.delete-history}" Click="OnDeleteWithHistory"
+                    Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
         </Grid>
         <ItemsControl x:Name="Legend" Grid.Row="1">
             <ItemsControl.ItemsPanel>
@@ -118,6 +121,8 @@
                             <TextBlock x:Name="KindText" Grid.Row="5" Grid.Column="1" />
                             <TextBlock x:Name="SizeText" Grid.Row="6" Grid.Column="1" />
                         </Grid>
+                        <TextBlock x:Name="PurgedText" Text="{copy:T Key=revision.purged}" TextWrapping="Wrap" Visibility="Collapsed"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                         <HyperlinkButton Content="{copy:T Key=revision.browse}" Click="OnBrowseRevision" Padding="0" />
                         <Button x:Name="DownloadButton" Content="{copy:T Key=revision.download}" Click="OnDownload" HorizontalAlignment="Stretch" />
                         <Button x:Name="CheckOutButton" Content="{copy:T Key=revision.check-out}" Click="OnCheckOut" HorizontalAlignment="Stretch" />

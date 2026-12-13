@@ -27,13 +27,17 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Kind}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="3" Text="{x:Bind Added}" VerticalAlignment="Center"
+                        <Border Grid.Column="1" Style="{StaticResource Pill}" Visibility="{x:Bind PurgedVisibility}">
+                            <TextBlock Text="{copy:T Key=activity.change.purged}" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{x:Bind Kind}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{x:Bind Size}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="4" Text="{x:Bind Added}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="4" Text="{x:Bind When}" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="5" Text="{x:Bind When}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </DataTemplate>

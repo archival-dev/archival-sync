@@ -65,7 +65,22 @@ private struct FolderView: View {
                         .foregroundStyle(.red)
                         .help(synced.error ?? synced.text ?? "")
                 }
+                if state.owner {
+                    Toggle(isOn: showDeleted) {
+                        Label(Copy.browserShowDeleted, systemImage: "trash")
+                    }
+                    .toggleStyle(.button)
+                    .help(Copy.browserShowDeleted)
+                }
             }
+        }
+    }
+
+    private var showDeleted: Binding<Bool> {
+        Binding {
+            model.state.showDeleted
+        } set: { on in
+            model.send(.showDeleted(on: on))
         }
     }
 
@@ -195,5 +210,23 @@ struct Breadcrumbs: View {
         }
         .buttonStyle(.link)
         .lineLimit(1)
+    }
+}
+
+struct Badge: View {
+    let text: String
+    let color: Color
+
+    init(_ text: String, _ color: Color) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.18), in: Capsule())
     }
 }

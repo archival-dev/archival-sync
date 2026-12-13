@@ -65,17 +65,21 @@ impl Activity {
                 .subtitle(subtitle)
                 .activatable(true)
                 .build();
-            if change.new_bytes > 0 {
-                let added = tv(
-                    "activity.change.added",
-                    &[("size", &format::bytes(change.new_bytes))],
-                );
-                row.add_suffix(&label(&added, &["dim-label", "numeric"]));
+            if change.deleted {
+                row.add_suffix(&label(&t("activity.change.purged"), &["caption", "accent"]));
+            } else {
+                if change.new_bytes > 0 {
+                    let added = tv(
+                        "activity.change.added",
+                        &[("size", &format::bytes(change.new_bytes))],
+                    );
+                    row.add_suffix(&label(&added, &["dim-label", "numeric"]));
+                }
+                let size = change
+                    .size
+                    .map_or_else(|| t("activity.change.deleted"), format::bytes);
+                row.add_suffix(&label(&size, &["numeric"]));
             }
-            let size = change
-                .size
-                .map_or_else(|| t("activity.change.deleted"), format::bytes);
-            row.add_suffix(&label(&size, &["numeric"]));
             let (ctx, path, rev) = (self.ctx.clone(), change.path.clone(), change.rev.clone());
             row.connect_activated(move |_| {
                 ctx.go(Route::Graph {

@@ -37,6 +37,9 @@ public static class Words
         Confirmation.Reset c => Copy.T("confirm.reset", ("path", c.Path)),
         Confirmation.Promote c => Copy.T("confirm.promote", ("path", c.Path)),
         Confirmation.ResetFolder c => Copy.T("confirm.reset-folder", ("path", c.Path)),
+        Confirmation.DeleteWithHistory { Folder: true } c =>
+            Copy.T("confirm.delete-folder-with-history", ("path", c.Path)),
+        Confirmation.DeleteWithHistory c => Copy.T("confirm.delete-with-history", ("path", c.Path)),
         Confirmation.RemoveFolder c => Copy.T("confirm.remove-folder", ("path", c.Path)),
         Confirmation.RemoveMember c => Copy.T("confirm.remove-member", ("email", c.Email)),
         Confirmation.RevokeDevice c => Copy.T("confirm.revoke-device", ("name", c.Name)),
@@ -59,6 +62,7 @@ public static class Words
         if (node.Head) pills.Add(Copy.T("graph.badge.head"));
         if (node.Tip) pills.Add(Copy.T("graph.badge.unmerged"));
         if (node.Detached) pills.Add(Copy.T("graph.badge.detached"));
+        if (node.Deleted) pills.Add(Copy.T("graph.badge.purged"));
         if (!graph.Folder && state.Pins is { } pins && pins.TryGetValue(graph.Path, out var held) && held == node.Id)
         {
             pills.Add(Copy.T("graph.badge.checked-out"));

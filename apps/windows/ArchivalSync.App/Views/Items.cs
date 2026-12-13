@@ -27,6 +27,7 @@ public sealed class ChangeItem(Change change) : ActivityItem
     public string Size { get; } = change.Size is { } size ? Format.Bytes(size) : Copy.T("activity.change.deleted");
     public string Added { get; } = change.NewBytes > 0 ? Copy.T("activity.change.added", ("size", Format.Bytes(change.NewBytes))) : "";
     public string When { get; } = Format.Time(change.TimeMs);
+    public Visibility PurgedVisibility { get; } = change.Deleted ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed partial class ActivityTemplates : DataTemplateSelector
@@ -46,7 +47,9 @@ public sealed class EntryItem(ListingEntry entry)
     public bool IsFolder { get; } = entry.Size is null;
     public string Glyph { get; } = entry.Size is null ? "" : "";
     public string Size { get; } = entry.Size is { } size ? Format.Bytes(size) : "";
-    public Visibility DownloadVisibility { get; } = entry.Size is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility DownloadVisibility { get; } =
+        entry.Size is null || entry.Deleted ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility PurgedVisibility { get; } = entry.Deleted ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed class HistoryRowItem(State state, Graph graph, GraphRow row)

@@ -18,6 +18,7 @@ use archival_sync::{
     graph::{graph, Graph},
     index::{Index, RevRecord},
     merge::{self, Author},
+    purge::{self, Purges},
     store::get_ref,
     sync::{sync, SyncReport},
     tree, BlobRef, Change, Commit, CommitKind, Entry, Hash, Hlc, RefName, RevId, SessionId, Store,
@@ -434,6 +435,10 @@ impl<R: Store> Client<R> {
             conflicts: more, ..
         } = sync(&self.local, &self.remote).await?;
         conflicts.extend(more);
+        purge::settle(&self.local, &self.remote).await?;
+        if purge::tidy(&self.local, &self.author(now_ms())?).await? {
+            conflicts.extend(sync(&self.local, &self.remote).await?.conflicts);
+        }
         if !conflicts.contains(&RefName::machine(&self.identity()?.machine)) {
             self.state(|s| s.set("unpushed", &BTreeSet::<String>::new()))?;
         }
@@ -742,6 +747,23 @@ impl<R: Store> Client<R> {
         self.sync().await
     }
 
+    /// Delete a file or folder and the content of every revision of it, here and in the remote.
+    pub async fn purge(&self, path: &str) -> Result<Summary> {
+        self.sync().await?;
+        let folder = format!("{}/", path.trim_matches('/'));
+        self.state(|s| {
+            for pinned in s.pins()?.into_keys() {
+                if pinned == path || pinned.starts_with(&folder) {
+                    s.clear_pin(&pinned)?;
+                }
+            }
+            Ok(())
+        })?;
+        purge::start(&self.local, &self.author(now_ms())?, path).await?;
+        self.settle_paths(path)?;
+        self.sync().await
+    }
+
     /// Put an unmerged revision of a file on main.
     pub async fn promote(&self, path: &str, rev: RevId) -> Result<Summary> {
         self.sync().await?;
@@ -753,6 +775,7 @@ impl<R: Store> Client<R> {
     /// History of a file or folder as last synced.
     pub async fn graph(&self, path: &str) -> Result<Graph> {
         let (main, _) = self.main_index().await?;
-        Ok(graph(&self.local, main, path).await?)
+        let purges = Purges::load(&self.local).await?;
+        Ok(graph(&self.local, main, path, &purges, false).await?)
     }
 }

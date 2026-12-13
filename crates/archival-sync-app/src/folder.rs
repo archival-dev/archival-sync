@@ -478,6 +478,7 @@ impl<H: Host> App<H> {
         self.update(|state| {
             state.connection = Connection::Connected;
             state.heads = Some(heads);
+            state.show_deleted = false;
         });
         self.load().await;
         Ok(())

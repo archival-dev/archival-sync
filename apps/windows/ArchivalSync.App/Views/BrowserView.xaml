@@ -28,12 +28,16 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" />
                         <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center"
+                        <Border Grid.Column="2" Style="{StaticResource Pill}" Visibility="{x:Bind PurgedVisibility}">
+                            <TextBlock Text="{copy:T Key=browser.purged}" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </Border>
+                        <TextBlock Grid.Column="3" Text="{x:Bind Size}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Button Grid.Column="3" Content="{copy:T Key=browser.download}" Visibility="{x:Bind DownloadVisibility}"
+                        <Button Grid.Column="4" Content="{copy:T Key=browser.download}" Visibility="{x:Bind DownloadVisibility}"
                                 Tag="{x:Bind}" Click="OnDownload" />
                     </Grid>
                 </DataTemplate>

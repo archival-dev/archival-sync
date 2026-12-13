@@ -17,6 +17,13 @@ fn question(confirming: &Confirmation) -> String {
         Reset { path, .. } => ("confirm.reset", "path", path),
         Promote { path, .. } => ("confirm.promote", "path", path),
         ResetFolder { path, .. } => ("confirm.reset-folder", "path", path),
+        DeleteWithHistory { path, folder: true } => {
+            ("confirm.delete-folder-with-history", "path", path)
+        }
+        DeleteWithHistory {
+            path,
+            folder: false,
+        } => ("confirm.delete-with-history", "path", path),
         RemoveFolder { path } => ("confirm.remove-folder", "path", path),
         RemoveMember { email } => ("confirm.remove-member", "email", email),
         OfferOwnership { email } => ("confirm.offer-ownership", "email", email),

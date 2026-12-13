@@ -61,14 +61,19 @@ struct BrowserView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            if entry.deleted {
+                Badge(Copy.browserPurged, .red)
+            }
             if let size = entry.size {
                 Text(Format.bytes(size))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Button(Copy.browserDownload) {
-                    model.send(.download(path: entry.path, size: size, at: .commit(listed)))
+                if !entry.deleted {
+                    Button(Copy.browserDownload) {
+                        model.send(.download(path: entry.path, size: size, at: .commit(listed)))
+                    }
+                    .disabled(model.state.working != nil)
                 }
-                .disabled(model.state.working != nil)
             }
         }
     }

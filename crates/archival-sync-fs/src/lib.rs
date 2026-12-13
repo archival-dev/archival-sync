@@ -152,6 +152,16 @@ impl Store for FsStore {
             Err(e) => Err(e.into()),
         }
     }
+
+    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
+        for hash in hashes {
+            match fs::remove_file(self.chunk_path(hash)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -190,6 +190,7 @@ impl<H: Host> App<H> {
                     state.heads = Some(heads);
                     state.name = name;
                     state.read_only = read_only;
+                    state.show_deleted = false;
                 });
                 self.load().await;
                 true

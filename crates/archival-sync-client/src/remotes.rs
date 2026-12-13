@@ -133,6 +133,16 @@ impl Remote {
     }
 }
 
+impl Remote {
+    pub async fn owner(&self) -> crate::Result<bool> {
+        match self {
+            #[cfg(feature = "cloud")]
+            Remote::Hosted(hosted) => Ok(hosted.owner().await?),
+            _ => Ok(true),
+        }
+    }
+}
+
 macro_rules! each {
     ($self:ident, $store:ident => $call:expr) => {
         match $self {
@@ -173,5 +183,9 @@ impl Store for Remote {
 
     async fn version(&self) -> archival_sync::Result<Option<String>> {
         each!(self, store => store.version().await)
+    }
+
+    async fn delete(&self, hashes: &[Hash]) -> archival_sync::Result<()> {
+        each!(self, store => store.delete(hashes).await)
     }
 }

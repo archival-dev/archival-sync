@@ -86,7 +86,7 @@ fn later_session_wins_and_loser_is_promotable() {
             b"from b"
         );
 
-        let g = graph(&store, main_hash, "f.bin").await.unwrap();
+        let g = graph(&store, main_hash, "f.bin", &Default::default(), false).await.unwrap();
         assert_eq!(g.lanes, ["main", "a"]);
         assert_eq!(
             g.nodes.iter().map(|n| n.id).collect::<Vec<_>>(),
@@ -108,7 +108,7 @@ fn later_session_wins_and_loser_is_promotable() {
             b"from a"
         );
         let head = index.head(&store, "f.bin").await.unwrap().unwrap();
-        let g = graph(&store, promoted, "f.bin").await.unwrap();
+        let g = graph(&store, promoted, "f.bin", &Default::default(), false).await.unwrap();
         assert_eq!(g.nodes.len(), 4);
         assert_eq!(g.nodes[0].id, head.rev);
         assert_eq!(g.nodes[0].kind, CommitKind::Promote);
@@ -170,7 +170,7 @@ fn reset_adds_a_tip_and_keeps_history() {
 
         let (_, commit, index) = main(&store).await;
         assert_eq!(content(&store, commit.tree, "f").await.unwrap(), b"v1");
-        let g = graph(&store, main_hash, "f").await.unwrap();
+        let g = graph(&store, main_hash, "f", &Default::default(), false).await.unwrap();
         assert_eq!(g.nodes.len(), 4);
         assert_eq!(g.nodes[0].kind, CommitKind::Reset);
         assert!(g.nodes[0].head);
@@ -214,12 +214,12 @@ fn folder_reset_and_folder_graph() {
         assert_eq!(content(&store, commit.tree, "proj/three").await, None);
         assert_eq!(content(&store, commit.tree, "other").await.unwrap(), b"o");
 
-        let g = graph(&store, main_hash, "proj").await.unwrap();
+        let g = graph(&store, main_hash, "proj", &Default::default(), false).await.unwrap();
         assert_eq!(g.nodes.len(), 6);
         assert_eq!(g.nodes[0].kind, CommitKind::Reset);
         assert_eq!(g.nodes[0].paths, 3);
         assert!(g.nodes[0].head);
-        let root = graph(&store, main_hash, "").await.unwrap();
+        let root = graph(&store, main_hash, "", &Default::default(), false).await.unwrap();
         assert_eq!(root.nodes.len(), 7);
     });
 }
@@ -237,7 +237,7 @@ fn detached_edits_are_recorded_but_not_merged() {
         let (_, commit, index) = main(&store).await;
         assert_eq!(content(&store, commit.tree, "f").await.unwrap(), b"v2");
         assert_eq!(index.head(&store, "f").await.unwrap().unwrap().rev, r2);
-        let g = graph(&store, main_hash, "f").await.unwrap();
+        let g = graph(&store, main_hash, "f", &Default::default(), false).await.unwrap();
         assert_eq!(g.nodes[0].id, detached);
         assert!(g.nodes[0].detached && g.nodes[0].tip && !g.nodes[0].on_main);
     });

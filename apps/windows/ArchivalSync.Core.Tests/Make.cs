@@ -14,11 +14,14 @@ internal static class Make
         Dictionary<string, string>? pins = null,
         bool readOnly = false,
         Working? working = null,
+        bool owner = false,
         Folder? folder = null) =>
         new(
             Connection: connection,
             Name: null,
             ReadOnly: readOnly,
+            Owner: owner,
+            ShowDeleted: false,
             Route: route ?? new Route.Activity(),
             Heads: null,
             Sessions: null,
@@ -55,7 +58,8 @@ internal static class Make
         bool head = false,
         bool onMain = true,
         bool tip = false,
-        bool detached = false) =>
+        bool detached = false,
+        bool deleted = false) =>
         new(
             Id: $"n{row}",
             Commit: $"c{row}",
@@ -72,7 +76,8 @@ internal static class Make
             Head: head,
             OnMain: onMain,
             Tip: tip,
-            Detached: detached);
+            Detached: detached,
+            Deleted: deleted);
 
     public static Graph Graph(string path, bool folder, params Node[] nodes) =>
         new(path, folder, ["main", "laptop", "studio"], nodes);

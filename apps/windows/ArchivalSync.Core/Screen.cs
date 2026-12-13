@@ -70,6 +70,13 @@ public static class Screen
         return end < 0 ? "" : path[..end];
     }
 
+    /// <summary>
+    /// Whether a file's or folder's history offers to delete it with its history: to an owner who
+    /// can write, below the top folder, while some of that history is not deleted yet.
+    /// </summary>
+    public static bool DeletesWithHistory(State state, Graph graph) =>
+        state.Owner && !state.ReadOnly && graph.Path != "" && graph.Nodes.Any(node => !node.Deleted);
+
     /// <summary>The folder a graph's files are browsed in.</summary>
     public static string BrowseFolder(Graph graph) => graph.Folder ? graph.Path : Parent(graph.Path);
 
@@ -104,13 +111,14 @@ public sealed record RevisionActions(
         {
             pinned = held;
         }
+        var content = node.Size is not null && !node.Deleted;
         return new(
-            Download: file && node.Size is not null,
-            CheckOut: file && state.Pins is not null && node.Size is not null && pinned != node.Id,
+            Download: file && content,
+            CheckOut: file && state.Pins is not null && content && pinned != node.Id,
             ReturnToMain: pinned is not null,
-            Promote: !state.ReadOnly && file && node.Tip,
-            Reset: !state.ReadOnly && file && node.OnMain && !node.Head,
-            ResetFolder: !state.ReadOnly && !file && node.Row > 0,
+            Promote: !state.ReadOnly && file && node.Tip && !node.Deleted,
+            Reset: !state.ReadOnly && file && node.OnMain && !node.Head && !node.Deleted,
+            ResetFolder: !state.ReadOnly && !file && node.Row > 0 && !node.Deleted,
             Enabled: state.Working is null);
     }
 
@@ -126,4 +134,6 @@ public sealed record RevisionActions(
     public static Event ResetEvent(Graph graph, Node node) => new Event.Reset(graph.Path, node.Id);
 
     public static Event ResetFolderEvent(Graph graph, Node node) => new Event.ResetFolder(graph.Path, node.Commit);
+
+    public static Event DeleteWithHistoryEvent(Graph graph) => new Event.DeleteWithHistory(graph.Path);
 }

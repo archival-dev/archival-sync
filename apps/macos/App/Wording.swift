@@ -87,6 +87,8 @@ extension Confirmation {
         case .reset(let path, _): Copy.confirmReset(path: path)
         case .promote(let path, _): Copy.confirmPromote(path: path)
         case .resetFolder(let path, _): Copy.confirmResetFolder(path: path.isEmpty ? Copy.graphRoot : path)
+        case .deleteWithHistory(let path, let folder):
+            folder ? Copy.confirmDeleteFolderWithHistory(path: path) : Copy.confirmDeleteWithHistory(path: path)
         case .removeFolder(let path): Copy.confirmRemoveFolder(path: path)
         case .removeMember(let email): Copy.confirmRemoveMember(email: email)
         case .revokeDevice(_, let name): Copy.confirmRevokeDevice(name: name)

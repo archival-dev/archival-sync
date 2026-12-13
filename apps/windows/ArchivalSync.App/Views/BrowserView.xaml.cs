@@ -41,7 +41,8 @@ public sealed partial class BrowserView : UserControl
         var listing = Screen.Listing(state);
         listingCommit = listing?.Commit;
         Empty.Visibility = listing is { Entries.Length: 0 } ? Visibility.Visible : Visibility.Collapsed;
-        var key = listing is null ? null : $"{listing.Commit}/{listing.Path}";
+        var key = listing is null ? null
+            : $"{listing.Commit}/{listing.Path}|{string.Join(',', listing.Entries.Select(e => $"{e.Name}{e.Deleted}"))}";
         if (key != shown)
         {
             shown = key;

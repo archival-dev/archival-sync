@@ -22,7 +22,7 @@ public sealed partial class ActivityView : UserControl
     {
         var sessions = state.Sessions;
         Empty.Visibility = sessions is { Length: 0 } ? Visibility.Visible : Visibility.Collapsed;
-        var key = sessions is null ? null : string.Join('|', sessions.Select(s => $"{s.Id}:{s.LastMs}:{s.Changes.Length}"));
+        var key = sessions is null ? null : string.Join('|', sessions.Select(s => $"{s.Id}:{s.LastMs}:{s.Changes.Length}:{s.Changes.Count(c => c.Deleted)}"));
         if (key == shown)
         {
             return;

@@ -13,6 +13,11 @@ pub struct State {
     /// The folder's name, where it has one.
     pub name: Option<String>,
     pub read_only: bool,
+    /// Whether this person may delete files with their history and see them once deleted: the
+    /// owner of a hosted folder, or anyone syncing a bucket.
+    pub owner: bool,
+    /// Whether files deleted with their history are shown; never for those who are not owners.
+    pub show_deleted: bool,
     pub route: Route,
     pub heads: Option<ui::Heads>,
     pub sessions: Option<Vec<ui::Session>>,
@@ -123,6 +128,7 @@ pub enum Confirmation {
     Reset { path: String, rev: String },
     Promote { path: String, rev: String },
     ResetFolder { path: String, commit: String },
+    DeleteWithHistory { path: String, folder: bool },
     RemoveFolder { path: String },
     RemoveMember { email: String },
     RevokeDevice { device: String, name: String },

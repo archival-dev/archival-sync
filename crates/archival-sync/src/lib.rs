@@ -8,6 +8,7 @@ mod hlc;
 pub mod index;
 pub mod map;
 pub mod merge;
+pub mod purge;
 pub mod store;
 pub mod sync;
 pub mod tree;

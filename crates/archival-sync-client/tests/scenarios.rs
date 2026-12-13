@@ -145,6 +145,7 @@ scenarios!(
     offline_commits_flush_on_reconnect,
     reset_creates_a_new_tip_and_both_machines_converge,
     two_machines_syncing_at_once_agree,
+    a_purged_file_leaves_every_machine_and_the_remote,
 );
 
 fn noise(seed: u64, len: usize) -> Vec<u8> {
@@ -410,5 +411,31 @@ async fn two_machines_syncing_at_once_agree<B: Backend>(backend: B) {
         assert_eq!(a.read(&format!("b-{round}")).unwrap(), [round]);
         assert_eq!(b.read(&format!("a-{round}")).unwrap(), [round]);
     }
+    assert!(a.sync().await.is_empty() && b.sync().await.is_empty());
+}
+
+async fn a_purged_file_leaves_every_machine_and_the_remote<B: Backend>(backend: B) {
+    let a = Peer::new(&backend, "a", NO_IDLE);
+    let b = Peer::new(&backend, "b", NO_IDLE);
+    let secret = noise(7, 1_500_000);
+    a.write("keys/secret.bin", &secret);
+    a.write("notes.txt", b"hello");
+    a.sync().await;
+    b.sync().await;
+    assert_eq!(b.read("keys/secret.bin").unwrap(), secret);
+    let replica = |peer: &Peer<B::Remote>| dir_size(&peer.dir.path().join(".archival-sync/store"));
+    let (remote_before, a_before, b_before) = (backend.stored_bytes(), replica(&a), replica(&b));
+
+    a.client.purge("keys/secret.bin").await.unwrap();
+    assert_eq!(a.read("keys/secret.bin"), None);
+    b.sync().await;
+    assert_eq!(b.read("keys/secret.bin"), None);
+    assert_eq!(b.read("notes.txt").unwrap(), b"hello");
+
+    if let (Some(before), Some(after)) = (remote_before, backend.stored_bytes()) {
+        assert!(before > after + 1_000_000, "the remote kept {after} of {before} bytes");
+    }
+    assert!(a_before > replica(&a) + 1_000_000);
+    assert!(b_before > replica(&b) + 1_000_000);
     assert!(a.sync().await.is_empty() && b.sync().await.is_empty());
 }

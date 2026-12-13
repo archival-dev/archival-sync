@@ -57,6 +57,9 @@ pub trait Store: MaybeSend {
     async fn version(&self) -> Result<Option<String>> {
         Ok(None)
     }
+
+    /// Remove chunks; a hash the store lacks is skipped.
+    async fn delete(&self, hashes: &[Hash]) -> Result<()>;
 }
 
 pub async fn get_ref<S: Store>(store: &S, name: &RefName) -> Result<Option<Hash>> {
@@ -155,5 +158,13 @@ impl Store for MemStore {
         }
         refs.insert(name.clone(), new);
         Ok(true)
+    }
+
+    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
+        let mut chunks = self.chunks.lock().unwrap();
+        for hash in hashes {
+            chunks.remove(hash);
+        }
+        Ok(())
     }
 }

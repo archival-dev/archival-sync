@@ -3,6 +3,7 @@
 use crate::{
     commit::{Commit, CommitKind, RevId, SessionId},
     index::{Index, RevRecord},
+    purge::Purges,
     Entry, Hash, Hlc, Result, Store,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -42,6 +43,8 @@ pub struct GraphNode {
     /// A revision nothing builds on and main does not hold: promotable.
     pub tip: bool,
     pub detached: bool,
+    /// Its content was purged; in a folder graph, the content of every file it changed.
+    pub deleted: bool,
 }
 
 struct Flags {
@@ -83,22 +86,42 @@ fn flags(records: &[RevRecord]) -> Flags {
     }
 }
 
-/// Graph of a file's revisions, or of the commits touching anything under a folder.
-pub async fn graph<S: Store>(store: &S, main: Hash, path: &str) -> Result<Graph> {
+/// Graph of a file's revisions, or of the commits touching anything under a folder. With `hide`,
+/// revisions whose content `purges` deleted are left out.
+pub async fn graph<S: Store>(
+    store: &S,
+    main: Hash,
+    path: &str,
+    purges: &Purges,
+    hide: bool,
+) -> Result<Graph> {
     let index = Index::of_commit(store, &Commit::load(store, main).await?).await?;
     let path = path.trim_matches('/');
-    let file = if path.is_empty() {
+    let mut hidden = HashSet::new();
+    let mut shown = Vec::new();
+    let mut records = if path.is_empty() {
         Vec::new()
     } else {
         index.revisions(store, path).await?
     };
-    if !file.is_empty() {
-        return Ok(layout(file, false));
+    let file = !records.is_empty();
+    if !file {
+        records = index.revisions_under(store, path).await?;
     }
-    Ok(layout(index.revisions_under(store, path).await?, true))
+    for record in records {
+        if purges.hides_record(store, &index, &record).await? {
+            hidden.insert(record.rev);
+        }
+        shown.push(record);
+    }
+    if hide {
+        shown.retain(|r| !hidden.contains(&r.rev));
+    }
+    let file = file && !shown.is_empty();
+    Ok(layout(shown, !file, &hidden))
 }
 
-fn layout(records: Vec<RevRecord>, by_commit: bool) -> Graph {
+fn layout(records: Vec<RevRecord>, by_commit: bool, hidden: &HashSet<RevId>) -> Graph {
     let flags = flags(&records);
     let node_id = |r: &RevRecord| if by_commit { r.commit } else { r.rev };
 
@@ -112,6 +135,7 @@ fn layout(records: Vec<RevRecord>, by_commit: bool) -> Graph {
         let head = flags.head.contains(&record.rev);
         let on_main = flags.on_main.contains(&record.rev);
         let tip = !head && !flags.has_child.contains(&record.rev);
+        let deleted = hidden.contains(&record.rev);
         match rows.get(&id) {
             Some(row) => {
                 let node = &mut nodes[*row as usize];
@@ -120,6 +144,7 @@ fn layout(records: Vec<RevRecord>, by_commit: bool) -> Graph {
                 node.on_main &= on_main;
                 node.tip |= tip;
                 node.detached &= record.detached;
+                node.deleted &= deleted;
             }
             None => {
                 let row = nodes.len() as u32;
@@ -145,6 +170,7 @@ fn layout(records: Vec<RevRecord>, by_commit: bool) -> Graph {
                     on_main,
                     tip,
                     detached: record.detached,
+                    deleted,
                 });
             }
         }

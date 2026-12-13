@@ -129,6 +129,7 @@ mod tests {
             on_main: lane == 0,
             tip: false,
             detached: false,
+            deleted: false,
         }
     }
 

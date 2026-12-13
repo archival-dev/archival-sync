@@ -7,6 +7,7 @@ use crate::{
     commit::{Change, Commit, CommitKind, RevId, SessionId},
     index::{dec, Index, IndexState, Merged, RevRecord},
     map,
+    purge::Purges,
     store::get_ref,
     tree, Entry, Error, Hash, Hlc, RefName, Result, Store,
 };
@@ -28,7 +29,7 @@ pub struct Author {
     pub hlc: Hlc,
 }
 
-async fn unmerged<S: Store>(
+pub(crate) async fn unmerged<S: Store>(
     store: &S,
     head: Hash,
     merged: Option<Merged>,
@@ -189,6 +190,11 @@ async fn restore<S: Store>(
         .revision(store, path, rev)
         .await?
         .ok_or_else(|| Error::Invalid(format!("no revision {rev} of {path}")))?;
+    if Purges::load(store).await?.hides(path, record.hlc) {
+        return Err(Error::Invalid(format!(
+            "{path} was deleted with its history"
+        )));
+    }
     let head = index.head(store, path).await?;
     let mut author = author.clone();
     if let Some(head) = head {
@@ -235,7 +241,16 @@ pub async fn reset_tree<S: Store>(
     };
     let current = dir(tree::get(store, main.tree, folder).await?)?;
     let target = dir(tree::get(store, source.tree, folder).await?)?;
-    let diffs = tree::diff(store, current, target, folder).await?;
+    let purges = Purges::load(store).await?;
+    let mut diffs = Vec::new();
+    for diff in tree::diff(store, current, target, folder).await? {
+        if let (path, _, Some(Entry::File { blob, .. })) = &diff {
+            if purges.lost(store, &index, path, &blob.hash).await? {
+                continue;
+            }
+        }
+        diffs.push(diff);
+    }
     if diffs.is_empty() {
         return Ok(main_hash);
     }

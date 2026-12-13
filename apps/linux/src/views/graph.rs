@@ -7,7 +7,7 @@ use crate::{
 };
 use adw::prelude::*;
 use archival_sync::ui::{Graph, Node};
-use archival_sync_app::{Route, State};
+use archival_sync_app::{Event, Route, State};
 use gtk::{cairo, gdk, gio, glib, pango};
 use std::f64::consts::TAU;
 
@@ -34,6 +34,7 @@ struct Line {
 pub struct GraphView {
     pub root: adw::OverlaySplitView,
     crumbs: gtk::Box,
+    delete: gtk::Button,
     legend: gtk::Box,
     empty: gtk::Label,
     rows: gio::ListStore,
@@ -199,6 +200,7 @@ fn factory() -> gtk::SignalListItemFactory {
             (node.tip, "graph.badge.unmerged"),
             (node.detached, "graph.badge.detached"),
             (line.checked_out, "graph.badge.checked-out"),
+            (node.deleted, "graph.badge.purged"),
         ] {
             if shown {
                 badges.push(t(key));
@@ -224,9 +226,11 @@ impl GraphView {
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         crumbs.set_hexpand(true);
         let browse = button("graph.browse", &[]);
+        let delete = button("revision.delete-history", &["destructive-action"]);
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         bar.append(&crumbs);
         bar.append(&browse);
+        bar.append(&delete);
         let legend = gtk::Box::new(gtk::Orientation::Horizontal, 18);
         let empty = label(&t("graph.empty"), &["dim-label"]);
 
@@ -275,6 +279,12 @@ impl GraphView {
                 going.go(Route::Browser { commit: None, path });
             }
         });
+        let deleting = ctx.clone();
+        delete.connect_clicked(move |_| {
+            if let Some((path, _)) = place(&deleting.state.borrow()) {
+                deleting.send(Event::DeleteWithHistory { path });
+            }
+        });
         let going = ctx.clone();
         list.connect_activate(move |_, position| {
             let state = going.state.borrow();
@@ -300,6 +310,7 @@ impl GraphView {
         GraphView {
             root,
             crumbs,
+            delete,
             legend,
             empty,
             rows,
@@ -321,6 +332,12 @@ impl GraphView {
         let graph = state.graph.as_ref().filter(|graph| graph.path == path);
         self.empty
             .set_visible(graph.is_some_and(|graph| graph.nodes.is_empty()));
+        let deletable = graph.is_some_and(|graph| {
+            !graph.path.is_empty() && graph.nodes.iter().any(|node| !node.deleted)
+        });
+        self.delete
+            .set_visible(state.owner && !state.read_only && deletable);
+        self.delete.set_sensitive(state.working.is_none());
 
         let drawn = old.graph.as_ref().filter(|graph| graph.path == path);
         if graph != drawn || state.pins != old.pins || graph.is_none() {
