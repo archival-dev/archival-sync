@@ -12,7 +12,7 @@ ARCHIVAL_SYNC_FEATURES =
 
 // Updates. Each edition follows its own appcast on the latest published GitHub release.
 // The public half of the EdDSA key the appcasts are signed with; empty builds an app without an updater.
-SPARKLE_PUBLIC_ED_KEY =
+SPARKLE_PUBLIC_ED_KEY = n5eBSBNnuYzxpMHYyt9kK02AtXsV8toxU/Z3GS1erMY=
 SPARKLE_APPCAST_ = appcast-macos.xml
 SPARKLE_APPCAST_cloud = appcast-cloud-macos.xml
 SPARKLE_FEED_URL = https:/$()/github.com/archival-dev/archival-sync/releases/latest/download/$(SPARKLE_APPCAST_$(ARCHIVAL_SYNC_FEATURES))
