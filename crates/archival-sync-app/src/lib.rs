@@ -131,12 +131,18 @@ impl<H: Host> App<H> {
                 self.confirm(Confirmation::ResetFolder { path, commit })
             }
             Event::DeleteWithHistory { path } => {
+                let path = path.trim_matches('/').to_string();
                 let (owner, folder) = {
                     let state = self.state.lock().unwrap();
-                    let graph = state.graph.as_ref().filter(|graph| graph.path == path);
-                    (state.owner, graph.is_none_or(|graph| graph.folder))
+                    let graphed = (state.graph.as_ref())
+                        .filter(|graph| graph.path == path)
+                        .map(|graph| graph.folder);
+                    let listed = (state.listing.as_ref())
+                        .and_then(|listing| listing.entries.iter().find(|e| e.path == path))
+                        .map(|entry| entry.size.is_none());
+                    (state.owner, graphed.or(listed).unwrap_or(true))
                 };
-                if owner && !path.trim_matches('/').is_empty() {
+                if owner && !path.is_empty() {
                     self.confirm(Confirmation::DeleteWithHistory { path, folder });
                 }
             }

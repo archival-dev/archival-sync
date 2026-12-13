@@ -241,7 +241,7 @@ pub async fn activity<S: Store>(
     Ok(out)
 }
 
-/// A folder as of `commit`: folders first, then files, each by name.
+/// A folder as of `commit`: folders first, then files, each by name. A folder not there is empty.
 pub async fn list<S: Store>(
     store: &S,
     commit: Hash,
@@ -254,11 +254,14 @@ pub async fn list<S: Store>(
         tree: root, hlc, ..
     } = Commit::load(store, commit).await?;
     let dir = if path.is_empty() {
-        root
+        Some(root)
     } else {
         match tree::get(store, root, path).await? {
-            Some(Entry::Dir { root }) => root,
-            _ => return Err(Error::Invalid(format!("{path} is not a folder"))),
+            Some(Entry::Dir { root }) => Some(root),
+            Some(Entry::File { .. }) => {
+                return Err(Error::Invalid(format!("{path} is not a folder")))
+            }
+            None => None,
         }
     };
     let index = match get_ref(store, &RefName::main()).await? {
@@ -266,7 +269,11 @@ pub async fn list<S: Store>(
         _ => None,
     };
     let mut entries = Vec::new();
-    for (name, entry) in tree::list(store, dir).await? {
+    let listed = match dir {
+        Some(dir) => tree::list(store, dir).await?,
+        None => Vec::new(),
+    };
+    for (name, entry) in listed {
         let path = if path.is_empty() {
             name.clone()
         } else {

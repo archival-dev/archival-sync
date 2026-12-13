@@ -1,7 +1,9 @@
 mod common;
 
 use archival_sync::ui::Kind;
-use archival_sync_app::{App, At, Connection, Event, FileStatus, NoticeKind, Route};
+use archival_sync_app::{
+    App, At, Confirmation, Connection, Event, FileStatus, NoticeKind, Route,
+};
 use archival_sync_client::{init, set_remote, Client, Credentials, Identity, Options, Remote};
 use common::{chosen, eventually, Desk, Kept, Told};
 use std::{fs, path::Path, time::Duration};
@@ -355,4 +357,60 @@ async fn a_revision_someone_else_replaced_is_shown_until_dismissed() {
     let folder = app.state().folder.unwrap();
     assert_eq!(folder.replaced, []);
     assert_eq!(folder.folders[0].replaced, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_or_folder_is_deleted_with_its_history_from_the_browser() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, studio) = (dir.path().join("remote"), dir.path().join("studio"));
+    member(&studio, &remote, "studio");
+    fs::create_dir_all(studio.join("song")).unwrap();
+    fs::write(studio.join("song/mix.bin"), vec![7u8; 200_000]).unwrap();
+    let app = App::new(Desk {
+        folder: chosen(&studio),
+        downloads: dir.path().join("downloads"),
+        kept: Kept::default(),
+        told: Told::default(),
+    });
+    app.start().await;
+    app.send(Event::ChooseFolder).await;
+    app.send(Event::OpenFolder).await;
+    assert!(app.state().owner);
+
+    let browse = |path: &str| {
+        Event::Navigate(Route::Browser {
+            commit: None,
+            path: path.into(),
+        })
+    };
+    let asked = async |path: &str| {
+        app.send(Event::DeleteWithHistory { path: path.into() }).await;
+        app.state().confirming
+    };
+    app.send(browse("")).await;
+    eventually(async || {
+        app.send(Event::Refresh).await;
+        app.state().listing.filter(|l| !l.entries.is_empty())
+    })
+    .await;
+    assert_eq!(
+        asked("song").await,
+        Some(Confirmation::DeleteWithHistory {
+            path: "song".into(),
+            folder: true,
+        })
+    );
+    app.send(Event::Cancel).await;
+
+    app.send(browse("song")).await;
+    assert_eq!(
+        asked("song/mix.bin").await,
+        Some(Confirmation::DeleteWithHistory {
+            path: "song/mix.bin".into(),
+            folder: false,
+        })
+    );
+    app.send(Event::Confirm).await;
+    assert_eq!(app.state().notice, None);
+    assert!(!studio.join("song/mix.bin").exists());
 }
