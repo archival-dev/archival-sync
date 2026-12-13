@@ -9,7 +9,7 @@
     <Version>0.1.0</Version>
     <!-- The public half of the Ed25519 key the update feeds are signed with, as base64 (Sparkle's
          SUPublicEDKey on macOS). Empty builds an app without an updater. -->
-    <UpdatePublicKey></UpdatePublicKey>
+    <UpdatePublicKey>n5eBSBNnuYzxpMHYyt9kK02AtXsV8toxU/Z3GS1erMY=</UpdatePublicKey>
     <!-- SourceLink rejects this repository's SHA-256 commit ids. -->
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
