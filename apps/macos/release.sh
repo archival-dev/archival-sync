@@ -19,6 +19,19 @@ security find-identity -v -p codesigning | grep -q "${IDENTITY}" || {
 
 APP="${HERE}/build/Build/Products/Release/Archival Sync.app"
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Contents/Info.plist")"
+
+# Xcode signs Sparkle.framework but leaves the helpers inside it ad hoc signed. Each one gets the
+# Developer ID signature, innermost first, and then everything that seals a re-signed bundle.
+sign() {
+  codesign --force --sign "${IDENTITY}" --options runtime --timestamp "$@"
+}
+SPARKLE="${APP}/Contents/Frameworks/Sparkle.framework"
+sign "${SPARKLE}/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "${SPARKLE}/Versions/B/XPCServices/Downloader.xpc"
+sign "${SPARKLE}/Versions/B/Autoupdate"
+sign "${SPARKLE}/Versions/B/Updater.app"
+sign "${SPARKLE}"
+sign --preserve-metadata=entitlements "${APP}"
 codesign --verify --deep --strict --verbose=2 "${APP}"
 
 DIST="${HERE}/build/dist"

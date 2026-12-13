@@ -4,7 +4,15 @@ APP_GROUP = $(DEVELOPMENT_TEAM).$(APP_BUNDLE_ID)
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Development
 MARKETING_VERSION = 0.1.0
-CURRENT_PROJECT_VERSION = 1
+// Sparkle orders releases by CFBundleVersion.
+CURRENT_PROJECT_VERSION = $(MARKETING_VERSION)
 
 // Empty syncs with a bucket; `cloud` syncs with the hosted service instead.
 ARCHIVAL_SYNC_FEATURES =
+
+// Updates. Each edition follows its own appcast on the latest published GitHub release.
+// The public half of the EdDSA key the appcasts are signed with; empty builds an app without an updater.
+SPARKLE_PUBLIC_ED_KEY =
+SPARKLE_APPCAST_ = appcast-macos.xml
+SPARKLE_APPCAST_cloud = appcast-cloud-macos.xml
+SPARKLE_FEED_URL = https:/$()/github.com/archival-dev/archival-sync/releases/latest/download/$(SPARKLE_APPCAST_$(ARCHIVAL_SYNC_FEATURES))

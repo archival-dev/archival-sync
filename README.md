@@ -200,6 +200,13 @@ release and configuration.
 ./apps/macos/build.sh
 ```
 
+The app updates itself with [Sparkle](https://sparkle-project.org). It checks
+once a day, and on "Check for Updates…" in its menu, for an appcast on the
+latest published GitHub release: `appcast-macos.xml`, or
+`appcast-cloud-macos.xml` for the hosted service's app. The update is that
+release's disk image, and the app installs it only if its EdDSA signature
+matches the public key the app was built with.
+
 ## Windows app
 
 `apps/windows` is the native Windows app: C# and WinUI 3 over
@@ -353,3 +360,9 @@ Pushing a `v<version>` tag runs `.github/workflows/release.yml`, which builds
 both variants of each app and attaches them to a draft GitHub release. The tag
 is the version in `apps/macos/Config/Config.xcconfig`,
 `apps/windows/Directory.Build.props` and `apps/linux/Cargo.toml`.
+
+The macOS jobs also attach each disk image's Sparkle appcast, signed with the
+EdDSA private key in the `SPARKLE_ED_PRIVATE_KEY` secret. Installed Mac apps
+read the appcast from `releases/latest/download/`, which only serves a
+published release that is not a prerelease, so they are offered a version once
+its draft is published. `apps/macos/README.md` covers making the key pair.

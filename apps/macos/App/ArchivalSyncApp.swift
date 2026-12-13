@@ -10,7 +10,7 @@ struct ArchivalSyncApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            TrayMenu().environment(delegate.model)
+            TrayMenu().environment(delegate.model).environment(delegate.updates)
         } label: {
             Image("Tray")
         }
@@ -22,6 +22,7 @@ struct ArchivalSyncApp: App {
 
 private struct TrayMenu: View {
     @Environment(Model.self) private var model
+    @Environment(Updates.self) private var updates
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -30,6 +31,10 @@ private struct TrayMenu: View {
             openSettings()
         }
         .keyboardShortcut(",")
+        if updates.enabled {
+            Button(updates.waiting.map(Copy.trayUpdatesAvailable(version:)) ?? Copy.trayUpdates) { updates.check() }
+                .disabled(!updates.canCheck)
+        }
         Divider()
         Button(Copy.trayQuit) { NSApp.terminate(nil) }
             .keyboardShortcut("q")
@@ -39,6 +44,7 @@ private struct TrayMenu: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Model()
+    let updates = Updates()
     private var window: NSWindow?
     private var refresh: Timer?
 

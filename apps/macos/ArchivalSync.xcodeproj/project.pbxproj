@@ -10,6 +10,7 @@
 		A00000000000000000000C01 /* FinderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B03 /* FinderSync.swift */; };
 		A00000000000000000000C02 /* ArchivalSyncKit in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000202 /* ArchivalSyncKit */; };
 		A00000000000000000000C03 /* ArchivalSyncFinder.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B02 /* ArchivalSyncFinder.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A00000000000000000000C04 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000204 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +62,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A00000000000000000000C02 /* ArchivalSyncKit in Frameworks */,
+				A00000000000000000000C04 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,6 +138,7 @@
 			name = "Archival Sync";
 			packageProductDependencies = (
 				A00000000000000000000202 /* ArchivalSyncKit */,
+				A00000000000000000000204 /* Sparkle */,
 			);
 			productName = "Archival Sync";
 			productReference = A00000000000000000000B01 /* Archival Sync.app */;
@@ -180,6 +183,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A00000000000000000000201 /* XCLocalSwiftPackageReference "ArchivalSyncKit" */,
+				A00000000000000000000203 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A00000000000000000000A11 /* Products */;
@@ -417,10 +421,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A00000000000000000000203 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		A00000000000000000000202 /* ArchivalSyncKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ArchivalSyncKit;
+		};
+		A00000000000000000000204 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A00000000000000000000203 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

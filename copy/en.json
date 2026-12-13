@@ -127,6 +127,8 @@
   "badge.open": "Open in Archival Sync",
   "tray.open": "Open Archival Sync",
   "tray.sync": "Sync now",
+  "tray.updates": "Check for Updates…",
+  "tray.updates.available": "Update to {version}…",
   "tray.quit": "Quit",
   "confirm.ok": "Confirm",
   "confirm.cancel": "Cancel",
