@@ -1,5 +1,4 @@
-# Builds the Windows app and its installers on the self-hosted Windows runner, which has the tools
-# apps/windows/README.md lists.
+# Builds the Windows app and its installers.
 name: windows
 
 on:
@@ -17,9 +16,19 @@ on:
 
 jobs:
   build:
-    runs-on: [self-hosted, windows]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: ilammy/setup-nasm@v1
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
 
       - name: Test the binding crate
         shell: pwsh
