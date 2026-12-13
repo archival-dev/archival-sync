@@ -4,7 +4,8 @@
 //! In a bucket with a `<prefix>format` object, the data chunks a blob node lists are written
 //! together as `<prefix>packs/<hash of the pack>`, and the node's `x-amz-meta-packs` says where
 //! each is: runs of `<first child>:<pack>:<offset>`, or `sidecar` when the runs are in
-//! `<prefix>runs/<node>`. A chunk no pack holds is at `<prefix>chunks/<hash>`.
+//! `<prefix>runs/<node>`. A chunk no pack holds is at `<prefix>chunks/<hash>`: one written before
+//! the bucket kept packs, or one that outlived the rest of its pack when that was deleted.
 
 use archival_sync::{blob, Error, Hash, MaybeSend, RefName, Result, Store};
 use bytes::Bytes;
@@ -13,7 +14,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{header, Method, Response, StatusCode, Url};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -45,6 +46,7 @@ pub trait Locations: MaybeSend {
     fn epoch(&self, epoch: &str);
     fn get(&self, hash: &Hash) -> Option<Location>;
     fn put(&self, entries: &[(Hash, Location)]);
+    fn remove(&self, hashes: &[Hash]);
 }
 
 #[derive(Default)]
@@ -64,6 +66,13 @@ impl Locations for MemoryLocations {
 
     fn put(&self, entries: &[(Hash, Location)]) {
         self.0.lock().unwrap().1.extend(entries.iter().copied());
+    }
+
+    fn remove(&self, hashes: &[Hash]) {
+        let mut state = self.0.lock().unwrap();
+        for hash in hashes {
+            state.1.remove(hash);
+        }
     }
 }
 
@@ -315,6 +324,7 @@ impl S3Store {
         } else {
             runs.to_string()
         };
+        self.packs().await?;
         let placed = decode_runs(&runs, &blob::children(body)?)
             .ok_or_else(|| Error::Store(format!("malformed runs of {node}")))?;
         self.locations.put(&placed);
@@ -408,6 +418,98 @@ impl S3Store {
             StatusCode::RANGE_NOT_SATISFIABLE => Ok((Bytes::new(), None)),
             _ => Err(Self::fail("get", response).await),
         }
+    }
+
+    /// Whether a loose chunk exists and, if it does, the runs it carries.
+    async fn head_runs(&self, hash: Hash) -> Result<Option<Option<String>>> {
+        let response = self
+            .send(Method::HEAD, &self.chunk_key(&hash), &[], &[], Bytes::new())
+            .await?;
+        match response.status() {
+            status if status.is_success() => Ok(Some(
+                response
+                    .headers()
+                    .get(RUNS_HEADER)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string),
+            )),
+            StatusCode::NOT_FOUND => Ok(None),
+            _ => Err(Self::fail("head", response).await),
+        }
+    }
+
+    async fn pack_len(&self, pack: Hash) -> Result<Option<u64>> {
+        let response = self
+            .send(Method::HEAD, &self.pack_key(&pack), &[], &[], Bytes::new())
+            .await?;
+        match response.status() {
+            status if status.is_success() => response
+                .headers()
+                .get(header::CONTENT_LENGTH)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse().ok())
+                .map(Some)
+                .ok_or_else(|| Error::Store("pack has no length".into())),
+            StatusCode::NOT_FOUND => Ok(None),
+            _ => Err(Self::fail("head pack", response).await),
+        }
+    }
+
+    async fn delete_object(&self, key: &str) -> Result<()> {
+        let response = self
+            .send(Method::DELETE, key, &[], &[], Bytes::new())
+            .await?;
+        match response.status() {
+            status if status.is_success() || status == StatusCode::NOT_FOUND => Ok(()),
+            _ => Err(Self::fail("delete", response).await),
+        }
+    }
+
+    /// Delete `pack` if it holds a doomed chunk, first putting the chunks it holds that are not
+    /// doomed at `chunks/<hash>`. `held` is what the deleted nodes place in it, by offset; a pack
+    /// they do not account for in full is left alone.
+    async fn delete_from_pack(
+        &self,
+        pack: Hash,
+        held: HashMap<u64, (Hash, u64)>,
+        doomed: &HashSet<Hash>,
+    ) -> Result<()> {
+        if !held.values().any(|(hash, _)| doomed.contains(hash)) {
+            return Ok(());
+        }
+        let Some(len) = self.pack_len(pack).await? else {
+            return Ok(());
+        };
+        let mut members: Vec<(u64, Hash, u64)> =
+            held.into_iter().map(|(o, (h, l))| (o, h, l)).collect();
+        members.sort();
+        let mut end = 0;
+        for (offset, _, len) in &members {
+            if *offset != end {
+                return Ok(());
+            }
+            end += len;
+        }
+        if end != len {
+            return Ok(());
+        }
+        for (offset, hash, len) in &members {
+            if doomed.contains(hash) || *len == 0 {
+                continue;
+            }
+            let bytes = self
+                .get_pack_range(pack, *offset..offset + len)
+                .await?
+                .ok_or(Error::NotFound(*hash))?;
+            if Hash::of(&bytes) != *hash {
+                return Err(Error::Corrupt(*hash));
+            }
+            self.put(*hash, bytes).await?;
+        }
+        self.delete_object(&self.pack_key(&pack)).await?;
+        let hashes: Vec<Hash> = members.into_iter().map(|(_, hash, _)| hash).collect();
+        self.locations.remove(&hashes);
+        Ok(())
     }
 
     async fn put_object(
@@ -632,6 +734,49 @@ impl Store for S3Store {
             .await
     }
 
+    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
+        let doomed: HashSet<Hash> = hashes.iter().copied().collect();
+        let loose: Vec<(Hash, Option<String>)> = stream::iter(hashes.iter().copied())
+            .map(|hash| async move {
+                Ok::<_, Error>(self.head_runs(hash).await?.map(|runs| (hash, runs)))
+            })
+            .buffered(CONCURRENT_REQUESTS)
+            .try_filter_map(|found| async move { Ok(found) })
+            .try_collect()
+            .await?;
+
+        let mut packs: HashMap<Hash, HashMap<u64, (Hash, u64)>> = HashMap::new();
+        for (node, runs) in &loose {
+            let Some(runs) = runs else { continue };
+            let (body, _) = self.get_chunk(*node, None).await?;
+            for (child, at) in self.learn(*node, &body, runs).await? {
+                packs
+                    .entry(at.pack)
+                    .or_default()
+                    .insert(at.offset, (child, at.len));
+            }
+        }
+        let doomed = &doomed;
+        stream::iter(packs)
+            .map(|(pack, held)| self.delete_from_pack(pack, held, doomed))
+            .buffer_unordered(CONCURRENT_REQUESTS)
+            .try_collect::<()>()
+            .await?;
+
+        stream::iter(loose)
+            .map(|(hash, runs)| async move {
+                if runs.as_deref() == Some(SIDECAR) {
+                    self.delete_object(&self.runs_key(&hash)).await?;
+                }
+                self.delete_object(&self.chunk_key(&hash)).await
+            })
+            .buffer_unordered(CONCURRENT_REQUESTS)
+            .try_collect::<()>()
+            .await?;
+        self.locations.remove(hashes);
+        Ok(())
+    }
+
     async fn has_children(&self, hashes: &[Hash]) -> Result<Vec<bool>> {
         if !self.packs().await? {
             return self.has(hashes).await;
@@ -685,6 +830,22 @@ impl Store for S3Store {
                     .ok_or_else(|| Error::Store(format!("no pack holds {child}")))?,
             };
             placed.push((child, at));
+        }
+        let reused: HashSet<Hash> = placed
+            .iter()
+            .map(|(_, at)| at.pack)
+            .filter(|p| *p != pack)
+            .collect();
+        for reused in reused {
+            if self.pack_len(reused).await?.is_none() {
+                let gone: Vec<Hash> = placed
+                    .iter()
+                    .filter(|(_, at)| at.pack == reused)
+                    .map(|(child, _)| *child)
+                    .collect();
+                self.locations.remove(&gone);
+                return Err(Error::Store(format!("pack {reused} was deleted")));
+            }
         }
         let locations: Vec<Location> = placed.iter().map(|(_, at)| *at).collect();
         let mut runs = encode_runs(&locations);
@@ -856,28 +1017,6 @@ impl Store for S3Store {
             StatusCode::NOT_FOUND => Ok(None),
             _ => Err(Self::fail("head version", response).await),
         }
-    }
-
-    async fn delete(&self, hashes: &[Hash]) -> Result<()> {
-        stream::iter(hashes.iter().copied())
-            .map(|hash| async move {
-                let response = self
-                    .send(
-                        Method::DELETE,
-                        &self.chunk_key(&hash),
-                        &[],
-                        &[],
-                        Bytes::new(),
-                    )
-                    .await?;
-                match response.status() {
-                    status if status.is_success() || status == StatusCode::NOT_FOUND => Ok(()),
-                    _ => Err(Self::fail("delete", response).await),
-                }
-            })
-            .buffer_unordered(CONCURRENT_REQUESTS)
-            .try_collect()
-            .await
     }
 }
 

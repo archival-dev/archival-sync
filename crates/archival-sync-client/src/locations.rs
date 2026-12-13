@@ -21,7 +21,8 @@ impl StoredLocations {
     }
 }
 
-/// A failed read is a chunk not known, which is uploaded again; a failed write is one not remembered.
+/// A failed read is a chunk not known, which is uploaded again; a failed write is one not
+/// remembered. A failed removal is caught when the chunk is next used: its pack is looked for first.
 impl Locations for StoredLocations {
     fn epoch(&self, epoch: &str) {
         let conn = self.0.lock().unwrap();
@@ -69,6 +70,18 @@ impl Locations for StoredLocations {
         }
         let _ = tx.commit();
     }
+
+    fn remove(&self, hashes: &[Hash]) {
+        let mut conn = self.0.lock().unwrap();
+        let Ok(tx) = conn.transaction() else { return };
+        for hash in hashes {
+            let _ = tx.execute(
+                "DELETE FROM chunks WHERE hash = ?1",
+                [hash.as_bytes().as_slice()],
+            );
+        }
+        let _ = tx.commit();
+    }
 }
 
 #[cfg(test)]
@@ -93,6 +106,9 @@ mod tests {
         let stored = StoredLocations::open(&path).unwrap();
         stored.epoch("one");
         assert_eq!(stored.get(&chunk), Some(at));
+        stored.remove(&[chunk]);
+        assert_eq!(stored.get(&chunk), None);
+        stored.put(&[(chunk, at)]);
         stored.epoch("two");
         assert_eq!(stored.get(&chunk), None);
     }

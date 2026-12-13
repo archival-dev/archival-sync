@@ -212,6 +212,83 @@ mod packs {
         }
     }
 
+    /// Every index node and data chunk of `blob`.
+    async fn nodes(store: &MemStore, blob: &BlobRef) -> Vec<Hash> {
+        let mut out = vec![blob.hash];
+        let mut level = vec![blob.hash];
+        for _ in 0..blob.height {
+            let mut next = Vec::new();
+            for node in level {
+                let bytes = store.get(node, None).await.unwrap();
+                next.extend(blob::children(&bytes).unwrap().into_iter().map(|(h, _)| h));
+            }
+            out.extend(&next);
+            level = next;
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn deleting_a_file_keeps_the_chunks_another_shares() {
+        let Some(remote) = store().await else { return };
+        let prefix = remote.prefix().to_string();
+        remote.enable_packs().await.unwrap();
+        let local = MemStore::new();
+        let mut tree = tree::empty(&local).await.unwrap();
+
+        let first = bytes(5, 6_000_000);
+        let gone = edit(&local, &mut tree, 10, &first).await;
+        sync(&local, &remote).await.unwrap();
+        let stale = again(&prefix);
+        assert_eq!(
+            blob::read(&stale, &gone, 0..gone.size).await.unwrap(),
+            first
+        );
+
+        let mut second = first.clone();
+        let mut at = 0;
+        for pair in blob::spans(&local, &gone, 0..gone.size)
+            .await
+            .unwrap()
+            .chunks(2)
+        {
+            second[(at + pair[0].chunk_len / 2) as usize] ^= 0xff;
+            at += pair.iter().map(|s| s.chunk_len).sum::<u64>();
+        }
+        let kept = edit(&local, &mut tree, 20, &second).await;
+        sync(&local, &remote).await.unwrap();
+
+        let keep: std::collections::HashSet<Hash> =
+            nodes(&local, &kept).await.into_iter().collect();
+        let all = nodes(&local, &gone).await;
+        let doomed: Vec<Hash> = all.iter().copied().filter(|h| !keep.contains(h)).collect();
+        assert!(doomed.len() > 10 && doomed.len() + 10 < all.len());
+        remote.delete(&doomed).await.unwrap();
+        remote.delete(&doomed).await.unwrap();
+
+        let reader = again(&prefix);
+        assert_eq!(
+            blob::read(&reader, &kept, 0..kept.size).await.unwrap(),
+            second
+        );
+        assert_eq!(
+            blob::read(&stale, &kept, 0..kept.size).await.unwrap(),
+            second
+        );
+        assert!(blob::read(&reader, &gone, 0..gone.size).await.is_err());
+
+        edit(&local, &mut tree, 30, &first).await;
+        assert!(sync(&local, &stale).await.is_err(), "its pack was deleted");
+        sync(&local, &stale).await.unwrap();
+        let reader = again(&prefix);
+        assert_eq!(
+            blob::read(&reader, &file(&reader).await, 0..gone.size)
+                .await
+                .unwrap(),
+            first
+        );
+    }
+
     #[tokio::test]
     async fn a_file_is_packed_and_read_back() {
         let Some(remote) = store().await else { return };

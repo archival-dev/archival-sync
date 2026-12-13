@@ -54,7 +54,6 @@ pub trait Store: MaybeSend {
     async fn put(&self, hash: Hash, bytes: Bytes) -> Result<()>;
     async fn refs(&self) -> Result<Vec<(RefName, Hash)>>;
     async fn cas_ref(&self, name: &RefName, old: Option<Hash>, new: Hash) -> Result<bool>;
-
     /// A token that changes whenever a ref does and costs less to read than the refs, or `None`
     /// if the store keeps none. A writer that does not keep it can move a ref without changing it.
     async fn version(&self) -> Result<Option<String>> {
