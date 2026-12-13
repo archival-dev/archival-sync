@@ -171,6 +171,8 @@ dependencies = [
  "archival-sync-badges",
  "archival-sync-client",
  "async-trait",
+ "jni",
+ "rustls-platform-verifier",
  "tempfile",
  "tokio",
  "uniffi",

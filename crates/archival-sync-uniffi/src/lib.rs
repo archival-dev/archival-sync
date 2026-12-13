@@ -15,4 +15,7 @@ include!("desktop.rs");
 #[cfg(all(feature = "cloud", not(feature = "folder")))]
 include!("mobile.rs");
 
+#[cfg(target_os = "android")]
+mod android;
+
 uniffi::setup_scaffolding!();

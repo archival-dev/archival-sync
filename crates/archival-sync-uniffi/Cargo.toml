@@ -29,6 +29,10 @@ async-trait = "0.1.92"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "time"] }
 uniffi = "0.31"
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+rustls-platform-verifier = "0.7"
+
 [dev-dependencies]
 archival-sync-client = { path = "../archival-sync-client" }
 tempfile = "3.27.0"
