@@ -111,4 +111,35 @@ impl<S: Store> Store for Cached<S> {
         }
         self.inner.delete(hashes).await
     }
+
+    async fn has_children(&self, hashes: &[Hash]) -> Result<Vec<bool>> {
+        self.inner.has_children(hashes).await
+    }
+
+    async fn put_node(&self, hash: Hash, bytes: Bytes, missing: Vec<(Hash, Bytes)>) -> Result<()> {
+        self.inner.put_node(hash, bytes, missing).await
+    }
+
+    async fn get_child(
+        &self,
+        parent: Hash,
+        hash: Hash,
+        range: Option<Range<u64>>,
+    ) -> Result<Bytes> {
+        if let Some(bytes) = self.cached(&hash) {
+            return Ok(match range {
+                Some(r) => bytes.slice(r.start as usize..(r.end as usize).min(bytes.len())),
+                None => bytes,
+            });
+        }
+        let bytes = self.inner.get_child(parent, hash, range.clone()).await?;
+        if range.is_none() {
+            self.remember(hash, &bytes);
+        }
+        Ok(bytes)
+    }
+
+    async fn get_children(&self, parent: Hash, hashes: &[Hash]) -> Result<Vec<Bytes>> {
+        self.inner.get_children(parent, hashes).await
+    }
 }

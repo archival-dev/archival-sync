@@ -30,7 +30,9 @@ fn activity_listing_graph_and_reads() {
             ["a", "b"]
         );
 
-        let sessions = ui::activity(&store, main, 10, ui::Deleted::Hide).await.unwrap();
+        let sessions = ui::activity(&store, main, 10, ui::Deleted::Hide)
+            .await
+            .unwrap();
         assert_eq!(
             sessions
                 .iter()
@@ -49,7 +51,13 @@ fn activity_listing_graph_and_reads() {
         );
         assert_eq!(sessions[0].changes[0].rev, second.to_hex());
         assert_eq!(sessions[0].changes[0].size, Some(5));
-        assert_eq!(ui::activity(&store, main, 1, ui::Deleted::Hide).await.unwrap().len(), 1);
+        assert_eq!(
+            ui::activity(&store, main, 1, ui::Deleted::Hide)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
 
         let root = ui::list(&store, main, "", ui::Deleted::Hide).await.unwrap();
         assert_eq!(
@@ -59,7 +67,9 @@ fn activity_listing_graph_and_reads() {
                 .collect::<Vec<_>>(),
             [("song", None), ("notes.txt", Some(5))]
         );
-        let song = ui::list(&store, main, "/song/", ui::Deleted::Hide).await.unwrap();
+        let song = ui::list(&store, main, "/song/", ui::Deleted::Hide)
+            .await
+            .unwrap();
         assert_eq!(
             song.entries
                 .iter()
@@ -67,9 +77,13 @@ fn activity_listing_graph_and_reads() {
                 .collect::<Vec<_>>(),
             [("song/mix.wav", Some(5))]
         );
-        assert!(ui::list(&store, main, "notes.txt", ui::Deleted::Hide).await.is_err());
+        assert!(ui::list(&store, main, "notes.txt", ui::Deleted::Hide)
+            .await
+            .is_err());
 
-        let file = ui::graph(&store, main, "song/mix.wav", ui::Deleted::Hide).await.unwrap();
+        let file = ui::graph(&store, main, "song/mix.wav", ui::Deleted::Hide)
+            .await
+            .unwrap();
         assert!(!file.folder);
         assert_eq!(
             file.nodes
@@ -81,7 +95,9 @@ fn activity_listing_graph_and_reads() {
                 (first.to_hex(), false, Some(3)),
             ]
         );
-        let folder = ui::graph(&store, main, "", ui::Deleted::Hide).await.unwrap();
+        let folder = ui::graph(&store, main, "", ui::Deleted::Hide)
+            .await
+            .unwrap();
         assert!(folder.folder);
         assert_eq!(folder.nodes.len(), 3);
 

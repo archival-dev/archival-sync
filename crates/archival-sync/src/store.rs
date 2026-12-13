@@ -1,11 +1,14 @@
 use crate::{Error, Hash, MaybeSend, Result};
 use bytes::Bytes;
+use futures::{stream, StreamExt, TryStreamExt};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     ops::Range,
     sync::Mutex,
 };
+
+const CONCURRENT_CHUNKS: usize = 8;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 pub struct RefName(pub String);
@@ -60,6 +63,41 @@ pub trait Store: MaybeSend {
 
     /// Remove chunks; a hash the store lacks is skipped.
     async fn delete(&self, hashes: &[Hash]) -> Result<()>;
+
+    /// Which of the data chunks a blob node lists the store holds. A store that keeps data chunks
+    /// together may answer `false` for one it holds but cannot place.
+    async fn has_children(&self, hashes: &[Hash]) -> Result<Vec<bool>> {
+        self.has(hashes).await
+    }
+
+    /// Put a blob node whose children are data chunks, after `missing`: the children
+    /// `has_children` answered `false` for.
+    async fn put_node(&self, hash: Hash, bytes: Bytes, missing: Vec<(Hash, Bytes)>) -> Result<()> {
+        for (child, chunk) in missing {
+            self.put(child, chunk).await?;
+        }
+        self.put(hash, bytes).await
+    }
+
+    /// A data chunk listed by the blob node `parent`.
+    async fn get_child(
+        &self,
+        parent: Hash,
+        hash: Hash,
+        range: Option<Range<u64>>,
+    ) -> Result<Bytes> {
+        let _ = parent;
+        self.get(hash, range).await
+    }
+
+    /// Data chunks listed by the blob node `parent`, in the order of `hashes`.
+    async fn get_children(&self, parent: Hash, hashes: &[Hash]) -> Result<Vec<Bytes>> {
+        stream::iter(hashes.iter().copied())
+            .map(|hash| self.get_child(parent, hash, None))
+            .buffered(CONCURRENT_CHUNKS)
+            .try_collect()
+            .await
+    }
 }
 
 pub async fn get_ref<S: Store>(store: &S, name: &RefName) -> Result<Option<Hash>> {

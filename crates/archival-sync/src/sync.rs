@@ -8,13 +8,10 @@ use crate::{
     merge::merge_mains,
     purge::{self, Purges, Skip},
     store::{get_verified, has_one},
-    tree, BoxFut, Entry, Hash, RefName, Result, Store,
+    tree, BoxFut, Entry, Error, Hash, RefName, Result, Store,
 };
 use bytes::Bytes;
-use futures::{stream, StreamExt, TryStreamExt};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-
-const CONCURRENT_CHUNKS: usize = 8;
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct SyncReport {
@@ -321,23 +318,33 @@ fn copy_blob_node<'a, A: Store, B: Store>(
         if height > 0 {
             let node: BlobNode = postcard::from_bytes(&bytes)?;
             let hashes: Vec<Hash> = node.0.into_iter().map(|(h, _)| h).collect();
-            let have = to.has(&hashes).await?;
-            let missing: HashSet<Hash> = hashes
+            let have = if height == 1 {
+                to.has_children(&hashes).await?
+            } else {
+                to.has(&hashes).await?
+            };
+            let mut seen = HashSet::new();
+            let missing: Vec<Hash> = hashes
                 .into_iter()
                 .zip(have)
-                .filter(|(_, have)| !have)
+                .filter(|(hash, have)| !have && seen.insert(*hash))
                 .map(|(h, _)| h)
                 .collect();
             if height == 1 {
-                stream::iter(missing)
-                    .map(|chunk| async move { to.put(chunk, get_verified(from, chunk).await?).await })
-                    .buffer_unordered(CONCURRENT_CHUNKS)
-                    .try_collect::<()>()
-                    .await?;
-            } else {
-                for child in missing {
-                    copy_blob_node(from, to, child, height - 1).await?;
+                let chunks = from.get_children(hash, &missing).await?;
+                if let Some((chunk, _)) = missing
+                    .iter()
+                    .zip(&chunks)
+                    .find(|(h, b)| Hash::of(b) != **h)
+                {
+                    return Err(Error::Corrupt(*chunk));
                 }
+                return to
+                    .put_node(hash, bytes, missing.into_iter().zip(chunks).collect())
+                    .await;
+            }
+            for child in missing {
+                copy_blob_node(from, to, child, height - 1).await?;
             }
         }
         to.put(hash, bytes).await

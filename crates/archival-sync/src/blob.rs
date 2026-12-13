@@ -1,7 +1,7 @@
 //! File content as content-defined chunks under a prolly index of `(chunk hash, length)`.
 
 use crate::{
-    store::{get_obj, get_verified, put_obj},
+    store::{get_obj, put_obj},
     BoxFut, Error, Hash, Result, Store,
 };
 use bytes::Bytes;
@@ -179,6 +179,13 @@ pub struct Span {
     pub hash: Hash,
     pub range: Range<u64>,
     pub chunk_len: u64,
+    /// The index node that lists the chunk, if one does.
+    pub parent: Option<Hash>,
+}
+
+/// The `(hash, length)` of each child of an encoded index node.
+pub fn children(node: &[u8]) -> Result<Vec<(Hash, u64)>> {
+    Ok(postcard::from_bytes::<BlobNode>(node)?.0)
 }
 
 /// The data chunks covering `range`, loading only index nodes.
@@ -189,6 +196,7 @@ pub async fn spans<S: Store>(store: &S, blob: &BlobRef, range: Range<u64>) -> Re
         visit(
             store,
             blob.hash,
+            None,
             blob.height,
             0,
             blob.size,
@@ -200,9 +208,11 @@ pub async fn spans<S: Store>(store: &S, blob: &BlobRef, range: Range<u64>) -> Re
     Ok(out)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn visit<'a, S: Store>(
     store: &'a S,
     hash: Hash,
+    parent: Option<Hash>,
     height: u8,
     offset: u64,
     len: u64,
@@ -217,6 +227,7 @@ fn visit<'a, S: Store>(
                 hash,
                 range: start..end,
                 chunk_len: len,
+                parent,
             });
             return Ok(());
         }
@@ -230,6 +241,7 @@ fn visit<'a, S: Store>(
                 visit(
                     store,
                     child,
+                    Some(hash),
                     height - 1,
                     child_offset,
                     child_len,
@@ -245,11 +257,16 @@ fn visit<'a, S: Store>(
 }
 
 pub async fn read_span<S: Store>(store: &S, span: &Span) -> Result<Bytes> {
-    if span.range == (0..span.chunk_len) {
-        get_verified(store, span.hash).await
-    } else {
-        store.get(span.hash, Some(span.range.clone())).await
+    let whole = span.range == (0..span.chunk_len);
+    let range = (!whole).then(|| span.range.clone());
+    let bytes = match span.parent {
+        Some(parent) => store.get_child(parent, span.hash, range).await?,
+        None => store.get(span.hash, range).await?,
+    };
+    if whole && Hash::of(&bytes) != span.hash {
+        return Err(Error::Corrupt(span.hash));
     }
+    Ok(bytes)
 }
 
 pub async fn read<S: Store>(store: &S, blob: &BlobRef, range: Range<u64>) -> Result<Vec<u8>> {

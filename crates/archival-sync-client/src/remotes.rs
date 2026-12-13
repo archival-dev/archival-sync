@@ -3,10 +3,10 @@ use crate::hosted::HostedStore;
 use crate::{Error, Result};
 use archival_sync::{Hash, RefName, Store};
 use archival_sync_fs::FsStore;
-use archival_sync_s3::{S3Config, S3Store};
+use archival_sync_s3::{Locations, S3Config, S3Store};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use std::{env, ops::Range, path::Path};
+use std::{env, ops::Range, path::Path, sync::Arc};
 
 /// What an `s3://` location needs besides its bucket and prefix.
 #[derive(Clone, Serialize, Deserialize)]
@@ -87,6 +87,16 @@ impl Remote {
             Remote::S3(store) => store.offline(),
             #[cfg(feature = "cloud")]
             Remote::Hosted(store) => store.offline(),
+        }
+    }
+
+    /// Keep what the remote's packs hold in `locations`.
+    pub fn with_locations(self, locations: Arc<dyn Locations>) -> Remote {
+        match self {
+            Remote::Fs(store) => Remote::Fs(store),
+            Remote::S3(store) => Remote::S3(Box::new(store.with_locations(locations))),
+            #[cfg(feature = "cloud")]
+            Remote::Hosted(store) => Remote::Hosted(Box::new(store.with_locations(locations))),
         }
     }
 
@@ -187,5 +197,35 @@ impl Store for Remote {
 
     async fn delete(&self, hashes: &[Hash]) -> archival_sync::Result<()> {
         each!(self, store => store.delete(hashes).await)
+    }
+
+    async fn has_children(&self, hashes: &[Hash]) -> archival_sync::Result<Vec<bool>> {
+        each!(self, store => store.has_children(hashes).await)
+    }
+
+    async fn put_node(
+        &self,
+        hash: Hash,
+        bytes: Bytes,
+        missing: Vec<(Hash, Bytes)>,
+    ) -> archival_sync::Result<()> {
+        each!(self, store => store.put_node(hash, bytes, missing).await)
+    }
+
+    async fn get_child(
+        &self,
+        parent: Hash,
+        hash: Hash,
+        range: Option<Range<u64>>,
+    ) -> archival_sync::Result<Bytes> {
+        each!(self, store => store.get_child(parent, hash, range).await)
+    }
+
+    async fn get_children(
+        &self,
+        parent: Hash,
+        hashes: &[Hash],
+    ) -> archival_sync::Result<Vec<Bytes>> {
+        each!(self, store => store.get_children(parent, hashes).await)
     }
 }

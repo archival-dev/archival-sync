@@ -1,13 +1,17 @@
 //! A synced folder as an app uses it: one sync or change at a time, a watch loop, and its views
 //! read from the local store.
 
-use crate::{remote, Client, Credentials, Options, Remote, Result, Summary, STATE_DIR};
+use crate::{
+    locations::StoredLocations, remote, Client, Credentials, Options, Remote, Result, Summary,
+    STATE_DIR,
+};
 use archival_sync::{ui, Hash, RefName, RevId, Store};
 use notify::{RecursiveMode, Watcher};
 use std::{
     collections::BTreeMap,
     ops::Range,
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, Mutex};
@@ -40,7 +44,9 @@ impl Folder {
             remote(root)?.ok_or_else(|| crate::Error::Invalid("no remote configured".into()))?;
         let client = Client::open(
             root,
-            Remote::open(&location, credentials)?,
+            Remote::open(&location, credentials)?.with_locations(Arc::new(StoredLocations::open(
+                &root.join(STATE_DIR).join("locations.db"),
+            )?)),
             Options::default(),
         )?;
         Ok(Self {

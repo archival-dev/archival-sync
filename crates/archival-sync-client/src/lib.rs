@@ -3,6 +3,7 @@
 
 pub mod busy;
 pub mod folder;
+mod locations;
 #[cfg(feature = "cloud")]
 pub use archival_sync_hosted as hosted;
 mod remotes;

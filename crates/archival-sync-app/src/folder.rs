@@ -601,7 +601,9 @@ impl<H: Host> App<H> {
         let billing = match token {
             Some(token) => {
                 let service = Service::new(&self.host.service());
-                let account = service.call(Method::GET, "/account", Some(&token), None).await;
+                let account = service
+                    .call(Method::GET, "/account", Some(&token), None)
+                    .await;
                 Some(account.map_err(text)?)
             }
             None => None,

@@ -2,7 +2,7 @@
 //! as a store reached with short-lived credentials.
 
 use archival_sync::{Hash, MaybeSend, RefName, Store};
-use archival_sync_s3::{S3Config, S3Store};
+use archival_sync_s3::{Locations, MemoryLocations, S3Config, S3Store};
 use bytes::Bytes;
 use serde::{de::DeserializeOwned, Deserialize};
 #[cfg(not(target_arch = "wasm32"))]
@@ -356,6 +356,7 @@ pub struct HostedStore<B> {
     bearer: B,
     current: Mutex<Option<(Arc<S3Store>, u64)>>,
     owner: AtomicBool,
+    locations: Arc<dyn Locations>,
     removed: AtomicBool,
     unreached: AtomicBool,
 }
@@ -373,9 +374,15 @@ impl<B: Bearer> HostedStore<B> {
             bearer,
             current: Mutex::new(None),
             owner: AtomicBool::new(false),
+            locations: Arc::new(MemoryLocations::default()),
             removed: AtomicBool::new(false),
             unreached: AtomicBool::new(false),
         })
+    }
+
+    pub fn with_locations(mut self, locations: Arc<dyn Locations>) -> Self {
+        self.locations = locations;
+        self
     }
 
     /// Whether the service last refused credentials because the bearer no longer has access to
@@ -418,15 +425,18 @@ impl<B: Bearer> HostedStore<B> {
         let unreached = matches!(minted, Err((Refused::Unreached, _)));
         self.unreached.store(unreached, Ordering::Relaxed);
         let minted = minted.map_err(|(_, error)| failed(error))?;
-        let store = Arc::new(S3Store::new(S3Config {
-            endpoint: minted.endpoint,
-            region: minted.region,
-            bucket: minted.bucket,
-            prefix: minted.prefix,
-            access_key_id: minted.access_key_id,
-            secret_access_key: minted.secret_access_key,
-            session_token: minted.session_token,
-        })?);
+        let store = Arc::new(
+            S3Store::new(S3Config {
+                endpoint: minted.endpoint,
+                region: minted.region,
+                bucket: minted.bucket,
+                prefix: minted.prefix,
+                access_key_id: minted.access_key_id,
+                secret_access_key: minted.secret_access_key,
+                session_token: minted.session_token,
+            })?
+            .with_locations(self.locations.clone()),
+        );
         self.owner.store(minted.owner, Ordering::Relaxed);
         *self.current.lock().unwrap() = Some((store.clone(), minted.expires_at_ms));
         Ok(store)
@@ -467,5 +477,35 @@ impl<B: Bearer> Store for HostedStore<B> {
 
     async fn delete(&self, hashes: &[Hash]) -> archival_sync::Result<()> {
         self.store().await?.delete(hashes).await
+    }
+
+    async fn has_children(&self, hashes: &[Hash]) -> archival_sync::Result<Vec<bool>> {
+        self.store().await?.has_children(hashes).await
+    }
+
+    async fn put_node(
+        &self,
+        hash: Hash,
+        bytes: Bytes,
+        missing: Vec<(Hash, Bytes)>,
+    ) -> archival_sync::Result<()> {
+        self.store().await?.put_node(hash, bytes, missing).await
+    }
+
+    async fn get_child(
+        &self,
+        parent: Hash,
+        hash: Hash,
+        range: Option<Range<u64>>,
+    ) -> archival_sync::Result<Bytes> {
+        self.store().await?.get_child(parent, hash, range).await
+    }
+
+    async fn get_children(
+        &self,
+        parent: Hash,
+        hashes: &[Hash],
+    ) -> archival_sync::Result<Vec<Bytes>> {
+        self.store().await?.get_children(parent, hashes).await
     }
 }

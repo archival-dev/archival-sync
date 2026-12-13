@@ -132,3 +132,153 @@ async fn a_store_that_cannot_be_reached_says_it_is_offline() {
     assert!(store.refs().await.is_err());
     assert!(store.offline());
 }
+
+mod packs {
+    use super::store;
+    use archival_sync::{
+        blob,
+        merge::{self, Author},
+        store::get_ref,
+        sync::sync,
+        tree, BlobRef, Change, Commit, CommitKind, Entry, Hash, Hlc, MemStore, RefName, SessionId,
+        Store,
+    };
+    use archival_sync_s3::{S3Config, S3Store};
+    use std::env;
+
+    fn bytes(seed: u64, len: usize) -> Vec<u8> {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut out = Vec::with_capacity(len + 8);
+        while out.len() < len {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            out.extend_from_slice(&state.to_le_bytes());
+        }
+        out.truncate(len);
+        out
+    }
+
+    async fn edit(local: &MemStore, root: &mut Hash, ms: u64, content: &[u8]) -> BlobRef {
+        let (blob, _) = blob::write(local, content).await.unwrap();
+        let entry = Some(Entry::File { blob, mode: 0o644 });
+        *root = tree::apply(local, *root, vec![("big.bin".into(), entry.clone())])
+            .await
+            .unwrap();
+        let author = Author {
+            machine: "a".into(),
+            user: "u".into(),
+            session: SessionId(1),
+            hlc: Hlc::new(ms),
+        };
+        let change = Change {
+            path: "big.bin".into(),
+            base: None,
+            source: None,
+            entry,
+            detached: false,
+            new_bytes: content.len() as u64,
+        };
+        merge::commit(local, &author, CommitKind::Edit, *root, vec![change])
+            .await
+            .unwrap();
+        blob
+    }
+
+    /// A second machine's view of the same prefix, knowing nothing of where chunks are.
+    fn again(prefix: &str) -> S3Store {
+        S3Store::new(S3Config {
+            endpoint: env::var("ARCHIVAL_SYNC_S3_ENDPOINT").unwrap(),
+            region: env::var("ARCHIVAL_SYNC_S3_REGION").unwrap_or_else(|_| "us-east-1".into()),
+            bucket: env::var("ARCHIVAL_SYNC_S3_BUCKET")
+                .unwrap_or_else(|_| "archival-sync-test".into()),
+            prefix: prefix.into(),
+            access_key_id: env::var("ARCHIVAL_SYNC_S3_ACCESS_KEY").unwrap(),
+            secret_access_key: env::var("ARCHIVAL_SYNC_S3_SECRET_KEY").unwrap(),
+            session_token: env::var("ARCHIVAL_SYNC_S3_SESSION_TOKEN").ok(),
+        })
+        .unwrap()
+    }
+
+    async fn file<S: Store>(store: &S) -> BlobRef {
+        let head = get_ref(store, &RefName::machine("a"))
+            .await
+            .unwrap()
+            .unwrap();
+        let root = Commit::load(store, head).await.unwrap().tree;
+        match tree::get(store, root, "big.bin").await.unwrap() {
+            Some(Entry::File { blob, .. }) => blob,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_is_packed_and_read_back() {
+        let Some(remote) = store().await else { return };
+        let prefix = remote.prefix().to_string();
+        remote.enable_packs().await.unwrap();
+        let local = MemStore::new();
+        let mut root = tree::empty(&local).await.unwrap();
+
+        let content = bytes(3, 6_000_000);
+        let blob = edit(&local, &mut root, 10, &content).await;
+        assert!(blob.height >= 1);
+        sync(&local, &remote).await.unwrap();
+        let chunks = blob::spans(&local, &blob, 0..blob.size).await.unwrap();
+        let loose = remote
+            .has(&chunks.iter().map(|s| s.hash).collect::<Vec<_>>())
+            .await
+            .unwrap();
+        assert!(loose.iter().all(|held| !held), "data chunks are in packs");
+
+        let reader = again(&prefix);
+        let found = file(&reader).await;
+        assert_eq!(found, blob);
+        assert_eq!(
+            blob::read(&reader, &found, 0..found.size).await.unwrap(),
+            content
+        );
+        let reader = again(&prefix);
+        assert_eq!(
+            blob::read(&reader, &found, 1_234_567..1_300_000)
+                .await
+                .unwrap(),
+            content[1_234_567..1_300_000]
+        );
+
+        let other = MemStore::new();
+        sync(&other, &again(&prefix)).await.unwrap();
+        assert_eq!(
+            blob::read(&other, &file(&other).await, 0..blob.size)
+                .await
+                .unwrap(),
+            content
+        );
+
+        let mut edited = content.clone();
+        for span in chunks.iter().step_by(2) {
+            let start: u64 = chunks
+                .iter()
+                .take_while(|s| s.hash != span.hash)
+                .map(|s| s.chunk_len)
+                .sum();
+            edited[(start + span.chunk_len / 2) as usize] ^= 0xff;
+        }
+        let blob = edit(&local, &mut root, 20, &edited).await;
+        sync(&local, &remote).await.unwrap();
+        let reader = again(&prefix);
+        assert_eq!(
+            blob::read(&reader, &file(&reader).await, 0..blob.size)
+                .await
+                .unwrap(),
+            edited
+        );
+        sync(&other, &again(&prefix)).await.unwrap();
+        assert_eq!(
+            blob::read(&other, &file(&other).await, 0..blob.size)
+                .await
+                .unwrap(),
+            edited
+        );
+    }
+}

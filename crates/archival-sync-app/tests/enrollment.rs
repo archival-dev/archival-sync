@@ -54,8 +54,9 @@ fn unapproving() -> (String, Arc<AtomicUsize>) {
         for mut stream in listener.incoming().flatten() {
             let _ = stream.read(&mut [0; 4096]);
             counted.fetch_add(1, Ordering::SeqCst);
-            let _ = stream
-                .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            let _ = stream.write_all(
+                b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
         }
     });
     (service, asked)
@@ -91,7 +92,10 @@ async fn a_pending_enrollment_is_cancelled() {
     let opened = opened.lock().unwrap().clone();
     assert_eq!(opened.len(), 1);
     assert!(opened[0].contains("&kind=machine&name=studio&folder="));
-    assert!(opened[0].ends_with(named), "the folder is offered under its own name");
+    assert!(
+        opened[0].ends_with(named),
+        "the folder is offered under its own name"
+    );
 
     app.send(Event::CancelSetup).await;
     let folder = app.state().folder.unwrap();

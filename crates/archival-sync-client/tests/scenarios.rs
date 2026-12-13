@@ -233,9 +233,18 @@ async fn concurrent_edits_later_wins_and_the_other_is_promotable<B: Backend>(bac
     assert_eq!(graph.lanes, ["main", "a"]);
     let told = |replaced: &[Replaced]| -> Vec<_> {
         let each = replaced.iter();
-        each.map(|r| (r.path.clone(), r.rev, r.user.clone(), r.kind)).collect()
+        each.map(|r| (r.path.clone(), r.rev, r.user.clone(), r.kind))
+            .collect()
     };
-    assert_eq!(told(&lost), [("f.bin".to_string(), tips[0].id, "b-user".to_string(), CommitKind::Edit)]);
+    assert_eq!(
+        told(&lost),
+        [(
+            "f.bin".to_string(),
+            tips[0].id,
+            "b-user".to_string(),
+            CommitKind::Edit
+        )]
+    );
     assert_eq!(a.client.replaced().unwrap(), lost);
 
     a.client.promote("f.bin", tips[0].id).await.unwrap();
@@ -246,7 +255,15 @@ async fn concurrent_edits_later_wins_and_the_other_is_promotable<B: Backend>(bac
     let graph = b.client.graph("f.bin").await.unwrap();
     assert_eq!(graph.nodes[0].kind, CommitKind::Promote);
     assert!(graph.nodes.iter().all(|n| !n.tip));
-    assert_eq!(told(&lost), [("f.bin".to_string(), graph.nodes[1].id, "a-user".to_string(), CommitKind::Promote)]);
+    assert_eq!(
+        told(&lost),
+        [(
+            "f.bin".to_string(),
+            graph.nodes[1].id,
+            "a-user".to_string(),
+            CommitKind::Promote
+        )]
+    );
     b.client.dismiss_replaced("f.bin").unwrap();
     assert_eq!(b.client.replaced().unwrap(), []);
 
@@ -433,7 +450,10 @@ async fn a_purged_file_leaves_every_machine_and_the_remote<B: Backend>(backend: 
     assert_eq!(b.read("notes.txt").unwrap(), b"hello");
 
     if let (Some(before), Some(after)) = (remote_before, backend.stored_bytes()) {
-        assert!(before > after + 1_000_000, "the remote kept {after} of {before} bytes");
+        assert!(
+            before > after + 1_000_000,
+            "the remote kept {after} of {before} bytes"
+        );
     }
     assert!(a_before > replica(&a) + 1_000_000);
     assert!(b_before > replica(&b) + 1_000_000);

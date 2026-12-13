@@ -1,9 +1,7 @@
 mod common;
 
 use archival_sync::ui::Kind;
-use archival_sync_app::{
-    App, At, Confirmation, Connection, Event, FileStatus, NoticeKind, Route,
-};
+use archival_sync_app::{App, At, Confirmation, Connection, Event, FileStatus, NoticeKind, Route};
 use archival_sync_client::{init, set_remote, Client, Credentials, Identity, Options, Remote};
 use common::{chosen, eventually, Desk, Kept, Told};
 use std::{fs, path::Path, time::Duration};
@@ -284,8 +282,14 @@ async fn machines_fill_a_remote_that_was_emptied() {
     Remote::open(remote.to_str().unwrap(), &NoCredentials).unwrap();
     theirs.sync().await.unwrap();
     assert_eq!(mine.sync().await.unwrap().conflicts, []);
-    assert_eq!(fs::read_to_string(studio.join("mix.txt")).unwrap(), "second");
-    assert_eq!(fs::read_to_string(laptop.join("mix.txt")).unwrap(), "second");
+    assert_eq!(
+        fs::read_to_string(studio.join("mix.txt")).unwrap(),
+        "second"
+    );
+    assert_eq!(
+        fs::read_to_string(laptop.join("mix.txt")).unwrap(),
+        "second"
+    );
 
     let late = open(&phone, "phone");
     late.sync().await.unwrap();
@@ -339,7 +343,10 @@ async fn a_revision_someone_else_replaced_is_shown_until_dismissed() {
         panic!("{:?}", folder.replaced);
     };
     assert_eq!(replaced.path, "mix.txt");
-    assert_eq!((replaced.user.as_str(), replaced.kind), ("laptop", Kind::Edit));
+    assert_eq!(
+        (replaced.user.as_str(), replaced.kind),
+        ("laptop", Kind::Edit)
+    );
 
     app.send(Event::Navigate(Route::Graph {
         path: "mix.txt".into(),
@@ -384,7 +391,8 @@ async fn a_file_or_folder_is_deleted_with_its_history_from_the_browser() {
         })
     };
     let asked = async |path: &str| {
-        app.send(Event::DeleteWithHistory { path: path.into() }).await;
+        app.send(Event::DeleteWithHistory { path: path.into() })
+            .await;
         app.state().confirming
     };
     app.send(browse("")).await;

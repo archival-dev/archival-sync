@@ -417,7 +417,8 @@ impl<H: Host> App<H> {
                     let path = format!("/folders/{folder}/owner/accept");
                     let owned: HostedFolder = self.call(Method::POST, &path, None).await?;
                     self.account(|account| {
-                        if let Some(current) = account.current.as_mut().filter(|c| c.id == owned.id) {
+                        if let Some(current) = account.current.as_mut().filter(|c| c.id == owned.id)
+                        {
                             *current = owned;
                         }
                     });
