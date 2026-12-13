@@ -61,6 +61,9 @@ impl Folder {
 
     pub async fn sync(&self) -> Result<Summary> {
         let _turn = self.turn.lock().await;
+        if self.client.local().refs().await?.is_empty() {
+            self.client.remote().pack_if_new().await?;
+        }
         self.client.sync().await
     }
 

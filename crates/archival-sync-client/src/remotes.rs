@@ -100,6 +100,20 @@ impl Remote {
         }
     }
 
+    /// Have a remote nothing has synced with yet keep data chunks in packs. One that holds refs
+    /// stays as it is: a machine already syncing with it may not read packs.
+    pub async fn pack_if_new(&self) -> archival_sync::Result<()> {
+        if !self.refs().await?.is_empty() {
+            return Ok(());
+        }
+        match self {
+            Remote::Fs(_) => Ok(()),
+            Remote::S3(store) => store.enable_packs().await,
+            #[cfg(feature = "cloud")]
+            Remote::Hosted(store) => store.enable_packs().await,
+        }
+    }
+
     pub fn open(location: &str, credentials: &impl Credentials) -> Result<Remote> {
         match location.split_once("://") {
             None => Ok(Remote::Fs(FsStore::open(location)?)),

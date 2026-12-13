@@ -279,7 +279,8 @@ impl S3Store {
         }
     }
 
-    async fn packs(&self) -> Result<bool> {
+    /// Whether data chunks are written to this bucket in packs.
+    pub async fn packs(&self) -> Result<bool> {
         if let Some(known) = self.packs.lock().unwrap().as_ref() {
             return Ok(known.is_some());
         }

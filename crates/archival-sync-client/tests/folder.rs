@@ -1,3 +1,4 @@
+use archival_sync::{Hash, RefName, Store};
 use archival_sync_client::{
     folder::{Folder, Watched},
     init, set_remote, set_s3_access, Client, Credentials, Error, Identity, LocalCredentials,
@@ -167,4 +168,28 @@ async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
             .filter(|bytes| bytes.len() == 200_000)
     })
     .await;
+
+    let credentials = LocalCredentials(&studio);
+    let Remote::S3(new) = Remote::open(&location, &credentials).unwrap() else {
+        panic!()
+    };
+    assert!(
+        new.packs().await.unwrap(),
+        "a folder first synced by this build"
+    );
+
+    let location = format!("s3://{bucket}/test-{}", ulid::Ulid::generate());
+    let Remote::S3(old) = Remote::open(&location, &credentials).unwrap() else {
+        panic!()
+    };
+    let hash = Hash::of(b"commit");
+    old.cas_ref(&RefName::machine("elsewhere"), None, hash)
+        .await
+        .unwrap();
+    Remote::open(&location, &credentials)
+        .unwrap()
+        .pack_if_new()
+        .await
+        .unwrap();
+    assert!(!old.packs().await.unwrap(), "a folder machines already use");
 }
