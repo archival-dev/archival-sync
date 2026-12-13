@@ -4,16 +4,28 @@
 use crate::{remote, Client, Credentials, Options, Remote, Result, Summary, STATE_DIR};
 use archival_sync::{ui, Hash, RefName, RevId, Store};
 use notify::{RecursiveMode, Watcher};
-use std::{collections::BTreeMap, ops::Range, path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    ops::Range,
+    path::Path,
+    time::{Duration, Instant},
+};
 use tokio::sync::{mpsc, Mutex};
 
 const REMOTE_POLL: Duration = Duration::from_secs(5);
+/// How often the remote is checked once nothing has changed here or there for [`IDLE_AFTER`].
+const IDLE_POLL: Duration = Duration::from_secs(30);
+const IDLE_AFTER: Duration = Duration::from_secs(15 * 60);
+/// How often the folder syncs even though the remote's version has not changed.
+const FULL_SYNC: Duration = Duration::from_secs(5 * 60);
 
 /// What a watched folder reports as it happens.
 pub enum Watched<'a> {
     /// Something in the folder changed; a sync follows once it settles.
     Changed,
     Synced(&'a Result<Summary>),
+    /// The remote was checked and has not changed since the last sync.
+    Checked,
 }
 
 pub struct Folder {
@@ -46,7 +58,7 @@ impl Folder {
         self.client.sync().await
     }
 
-    /// Syncs whenever the folder changes and every few seconds, reporting each change and sync to
+    /// Syncs whenever the folder or the remote changes, reporting each change, sync and check to
     /// `on`.
     pub async fn watch(&self, mut on: impl FnMut(Watched)) -> Result<()> {
         let (events, mut changed) = mpsc::unbounded_channel();
@@ -65,15 +77,45 @@ impl Folder {
         watcher
             .watch(self.client.root(), RecursiveMode::Recursive)
             .map_err(watch_failed)?;
+        let remote = self.client.remote();
+        let (mut active, mut main) = (Instant::now(), None);
         loop {
-            on(Watched::Synced(&self.sync().await));
-            tokio::select! {
-                _ = changed.recv() => {
-                    on(Watched::Changed);
-                    tokio::time::sleep(Options::default().settle).await;
-                    while changed.try_recv().is_ok() {}
+            let version = remote.version().await.ok().flatten();
+            let synced = self.sync().await;
+            let synced_at = version.filter(|_| synced.is_ok());
+            if let Ok(summary) = &synced {
+                if summary.main != main {
+                    (active, main) = (Instant::now(), summary.main);
                 }
-                _ = tokio::time::sleep(REMOTE_POLL) => {}
+            }
+            on(Watched::Synced(&synced));
+            let full_at = Instant::now() + FULL_SYNC;
+            loop {
+                let poll = if active.elapsed() < IDLE_AFTER {
+                    REMOTE_POLL
+                } else {
+                    IDLE_POLL
+                };
+                tokio::select! {
+                    _ = changed.recv() => {
+                        on(Watched::Changed);
+                        tokio::time::sleep(Options::default().settle).await;
+                        while changed.try_recv().is_ok() {}
+                        active = Instant::now();
+                        break;
+                    }
+                    _ = tokio::time::sleep(poll) => {}
+                }
+                if synced_at.is_none() || Instant::now() >= full_at {
+                    break;
+                }
+                match remote.version().await {
+                    Ok(version) if version == synced_at => on(Watched::Checked),
+                    _ => {
+                        active = Instant::now();
+                        break;
+                    }
+                }
             }
         }
     }

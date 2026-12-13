@@ -170,4 +170,8 @@ impl Store for Remote {
     ) -> archival_sync::Result<bool> {
         each!(self, store => store.cas_ref(name, old, new).await)
     }
+
+    async fn version(&self) -> archival_sync::Result<Option<String>> {
+        each!(self, store => store.version().await)
+    }
 }

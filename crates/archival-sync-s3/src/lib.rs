@@ -1,5 +1,5 @@
-//! A `Store` in an S3-compatible bucket: `<prefix>chunks/<hash>`, `<prefix>refs/<name>`.
-//! Refs are swapped with conditional PUTs.
+//! A `Store` in an S3-compatible bucket: `<prefix>chunks/<hash>`, `<prefix>refs/<name>`, and
+//! `<prefix>version`, rewritten after each ref is moved. Refs are swapped with conditional PUTs.
 
 use archival_sync::{Error, Hash, RefName, Result, Store};
 use bytes::Bytes;
@@ -138,6 +138,10 @@ impl S3Store {
 
     fn chunk_key(&self, hash: &Hash) -> String {
         format!("{}chunks/{}", self.config.prefix, hash.to_hex())
+    }
+
+    fn version_key(&self) -> String {
+        format!("{}version", self.config.prefix)
     }
 
     async fn send(
@@ -396,9 +400,35 @@ impl Store for S3Store {
             )
             .await?;
         match response.status() {
-            status if status.is_success() => Ok(true),
+            status if status.is_success() => {
+                let nanos = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos());
+                let body = Bytes::from(format!("{} {nanos}", new.to_hex()));
+                // Readers still sync in full every few minutes, so a version left unchanged only
+                // delays them.
+                let _ = self
+                    .send(Method::PUT, &self.version_key(), &[], &[], body)
+                    .await;
+                Ok(true)
+            }
             StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT => Ok(false),
             _ => Err(Self::fail("put ref", response).await),
+        }
+    }
+
+    async fn version(&self) -> Result<Option<String>> {
+        let response = self
+            .send(Method::HEAD, &self.version_key(), &[], &[], Bytes::new())
+            .await?;
+        match response.status() {
+            status if status.is_success() => Ok(response
+                .headers()
+                .get(header::ETAG)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)),
+            StatusCode::NOT_FOUND => Ok(None),
+            _ => Err(Self::fail("head version", response).await),
         }
     }
 }

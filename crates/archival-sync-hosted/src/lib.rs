@@ -449,4 +449,8 @@ impl<B: Bearer> Store for HostedStore<B> {
     ) -> archival_sync::Result<bool> {
         self.store().await?.cas_ref(name, old, new).await
     }
+
+    async fn version(&self) -> archival_sync::Result<Option<String>> {
+        self.store().await?.version().await
+    }
 }

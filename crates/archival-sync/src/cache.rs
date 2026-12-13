@@ -94,4 +94,8 @@ impl<S: Store> Store for Cached<S> {
     async fn cas_ref(&self, name: &RefName, old: Option<Hash>, new: Hash) -> Result<bool> {
         self.inner.cas_ref(name, old, new).await
     }
+
+    async fn version(&self) -> Result<Option<String>> {
+        self.inner.version().await
+    }
 }

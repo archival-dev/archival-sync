@@ -70,12 +70,20 @@ async fn refs_change_only_from_the_expected_value() {
     let machine = RefName("machines/laptop".into());
 
     assert!(store.refs().await.unwrap().is_empty());
+    assert_eq!(store.version().await.unwrap(), None);
     assert!(!store.cas_ref(&main, Some(a), b).await.unwrap());
+    assert_eq!(store.version().await.unwrap(), None);
     assert!(store.cas_ref(&main, None, a).await.unwrap());
+    let first = store.version().await.unwrap();
+    assert!(first.is_some());
     assert!(!store.cas_ref(&main, None, b).await.unwrap());
     assert!(!store.cas_ref(&main, Some(b), c).await.unwrap());
+    assert_eq!(store.version().await.unwrap(), first);
     assert!(store.cas_ref(&main, Some(a), b).await.unwrap());
+    let second = store.version().await.unwrap();
+    assert_ne!(second, first);
     assert!(store.cas_ref(&machine, None, c).await.unwrap());
+    assert_ne!(store.version().await.unwrap(), second);
     assert_eq!(store.refs().await.unwrap(), [(machine, c), (main, b)]);
     assert!(store
         .cas_ref(&RefName("../main".into()), None, a)

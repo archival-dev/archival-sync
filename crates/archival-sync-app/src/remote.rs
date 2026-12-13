@@ -4,7 +4,7 @@ use crate::{event::At, host::Answer, platform, text};
 use archival_sync::{
     cache::Cached,
     merge::{self, Author},
-    ui, Hash, Hlc, SessionId,
+    ui, Hash, Hlc, SessionId, Store,
 };
 use archival_sync_hosted::{Bearer, HostedStore};
 use std::{
@@ -13,11 +13,15 @@ use std::{
 };
 
 const CACHE_BYTES: u64 = 64 << 20;
+/// How long heads read at an unchanged version are reused.
+const HEADS_FOR_MS: u64 = 5 * 60 * 1000;
 
 /// Reads answer as of the last call to `heads`.
 pub(crate) struct Remote {
     store: Cached<HostedStore<Arc<dyn Bearer>>>,
     main: Mutex<Option<Hash>>,
+    /// The heads last read, the store's version then, and when.
+    read: Mutex<Option<(ui::Heads, String, u64)>>,
     machine: String,
     user: String,
     session: SessionId,
@@ -49,6 +53,7 @@ impl Remote {
         Remote {
             store: Cached::new(store, CACHE_BYTES),
             main: Mutex::new(None),
+            read: Mutex::new(None),
             machine,
             user,
             session: session_id(),
@@ -69,8 +74,17 @@ impl Remote {
     }
 
     pub(crate) async fn heads(&self) -> Answer<ui::Heads> {
+        let version = self.store.version().await.ok().flatten();
+        let now = platform::now_ms();
+        let unchanged = |(_, read_at, at): &(ui::Heads, String, u64)| {
+            version.as_ref() == Some(read_at) && now < at + HEADS_FOR_MS
+        };
+        if let Some((heads, _, _)) = self.read.lock().unwrap().clone().filter(unchanged) {
+            return Ok(heads);
+        }
         let heads = ui::heads(&self.store).await.map_err(text)?;
         *self.main.lock().unwrap() = heads.main.as_deref().and_then(Hash::from_hex);
+        *self.read.lock().unwrap() = version.map(|version| (heads.clone(), version, now));
         Ok(heads)
     }
 

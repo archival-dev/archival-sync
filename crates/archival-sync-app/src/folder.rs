@@ -417,6 +417,7 @@ impl<H: Host> App<H> {
                 .watch(|watched| match watched {
                     Watched::Changed => report(None),
                     Watched::Synced(synced) => report(Some(synced.as_ref().err().map(text))),
+                    Watched::Checked => report(Some(None)),
                 })
                 .await;
             if let Err(error) = stopped {

@@ -3,7 +3,15 @@ use archival_sync_client::{
     init, set_remote, set_s3_access, Client, Credentials, Error, Identity, LocalCredentials,
     Options, Remote, Result, S3Access,
 };
-use std::{env, fs, path::Path, sync::Arc, time::Duration};
+use std::{
+    env, fs,
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 struct NoCredentials;
 
@@ -51,9 +59,15 @@ async fn a_watched_folder_syncs_edits_and_shows_them() {
 
     let folder = Arc::new(Folder::open(&studio, &NoCredentials).unwrap());
     let watching = folder.clone();
+    let checked = Arc::new(AtomicBool::new(false));
+    let checks = checked.clone();
     let watch = tokio::spawn(async move {
         watching
-            .watch(|watched| assert!(!matches!(watched, Watched::Synced(Err(_)))))
+            .watch(|watched| match watched {
+                Watched::Synced(synced) => assert!(synced.is_ok()),
+                Watched::Checked => checks.store(true, Ordering::Relaxed),
+                Watched::Changed => {}
+            })
             .await
     });
 
@@ -99,6 +113,7 @@ async fn a_watched_folder_syncs_edits_and_shows_them() {
     assert_eq!(fs::read(studio.join("mix.bin")).unwrap()[0], 8);
     assert!(folder.pins().unwrap().is_empty());
 
+    eventually(async || checked.load(Ordering::Relaxed).then_some(())).await;
     watch.abort();
 }
 

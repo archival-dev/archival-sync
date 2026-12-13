@@ -1,4 +1,5 @@
-//! A `Store` in a directory: `chunks/ab/cdef…`, `refs/<name>`.
+//! A `Store` in a directory: `chunks/ab/cdef…`, `refs/<name>`, and `version`, rewritten after
+//! each ref is moved.
 
 use archival_sync::{Error, Hash, RefName, Result, Store};
 use bytes::Bytes;
@@ -8,6 +9,7 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub struct FsStore {
@@ -135,7 +137,20 @@ impl Store for FsStore {
             return Ok(false);
         }
         self.write_atomic(&path, new.to_hex().as_bytes())?;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let version = format!("{} {nanos}", new.to_hex());
+        self.write_atomic(&self.root.join("version"), version.as_bytes())?;
         Ok(true)
+    }
+
+    async fn version(&self) -> Result<Option<String>> {
+        match fs::read_to_string(self.root.join("version")) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 }
 
@@ -163,10 +178,16 @@ mod tests {
 
             let name = RefName::machine("laptop-1");
             let other = Hash::of(b"other");
+            assert_eq!(store.version().await.unwrap(), None);
             assert!(!store.cas_ref(&name, Some(other), hash).await.unwrap());
+            assert_eq!(store.version().await.unwrap(), None);
             assert!(store.cas_ref(&name, None, hash).await.unwrap());
+            let first = store.version().await.unwrap();
+            assert!(first.is_some());
             assert!(!store.cas_ref(&name, None, other).await.unwrap());
+            assert_eq!(store.version().await.unwrap(), first);
             assert!(store.cas_ref(&name, Some(hash), other).await.unwrap());
+            assert_ne!(store.version().await.unwrap(), first);
             assert!(store.cas_ref(&RefName::main(), None, hash).await.unwrap());
             assert_eq!(
                 store.refs().await.unwrap(),
