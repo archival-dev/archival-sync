@@ -76,8 +76,9 @@ our web interface and apps.
   draws the state and sends events.
 - `crates/archival-sync-badges` — how a file manager's extension asks the running
   app for the status of paths, and the app's end of it.
-- `crates/archival-sync-uniffi` — the app for the SwiftUI and WinUI hosts,
-  through UniFFI.
+- `crates/archival-sync-uniffi` — the app for the SwiftUI, WinUI and Kotlin
+  hosts, through UniFFI: the desktop app by default, and the hosted service's
+  account app for phones when built with `cloud` alone.
 - `apps/macos` — the macOS app (SwiftUI).
 - `apps/windows` — the Windows app (WinUI 3) and its installer.
 - `apps/linux` — the Linux app (GTK 4 and libadwaita).
@@ -107,7 +108,13 @@ both:
   --lib export_types` writes `State` and `Event` as TypeScript to the file
   `ARCHIVAL_SYNC_TYPES` names.
 - `uniffi` — `State`, `Event` and what they hold as UniFFI types, which
-  `crates/archival-sync-uniffi` exports to the Swift and C# apps.
+  `crates/archival-sync-uniffi` exports to the Swift, C# and Kotlin apps.
+
+`archival-sync-uniffi` has the same two features. Its default, `folder`, is the
+desktop app, alone or with `cloud`. `--no-default-features --features cloud` is
+the mobile build: the account app the web runs, behind a `Shell` that answers
+for the member's session and for where a download goes. The iOS and Android
+apps that host it are in archival-sync-cloud's `mobile`.
 
 `cargo run -p archival-sync-app --example headless --features folder --
 <folder>` runs the app with no window: events arrive as JSON lines on stdin and
@@ -119,6 +126,7 @@ each state leaves as a JSON line on stdout.
 cargo test
 cargo test -p archival-sync-app --features folder
 cargo test --release -- --ignored
+cargo test -p archival-sync-uniffi --no-default-features --features cloud
 cargo build --target wasm32-unknown-unknown -p archival-sync-app --features wasm,cloud
 ```
 

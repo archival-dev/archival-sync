@@ -15,13 +15,16 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
-# The hosted service in place of a bucket.
+default = ["folder"]
+# The desktop app, which keeps folders synced and answers file manager extensions.
+folder = ["archival-sync-app/folder", "dep:archival-sync-badges"]
+# The hosted service in place of a bucket. Without `folder`, the account app for a phone.
 cloud = ["archival-sync-app/cloud"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
-archival-sync-app = { version = "0.1.0", path = "../archival-sync-app", features = ["folder", "uniffi"] }
-archival-sync-badges = { version = "0.1.0", path = "../archival-sync-badges", features = ["server"] }
+archival-sync-app = { version = "0.1.0", path = "../archival-sync-app", features = ["uniffi"] }
+archival-sync-badges = { version = "0.1.0", path = "../archival-sync-badges", features = ["server"], optional = true }
 async-trait = "0.1.92"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "time"] }
 uniffi = "0.31"
@@ -29,3 +32,11 @@ uniffi = "0.31"
 [dev-dependencies]
 archival-sync-client = { path = "../archival-sync-client" }
 tempfile = "3.27.0"
+
+[[test]]
+name = "engine"
+required-features = ["folder"]
+
+[[test]]
+name = "mobile"
+required-features = ["cloud"]
