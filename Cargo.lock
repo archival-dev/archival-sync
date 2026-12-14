@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "archival-sync-linux"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "archival-sync",
  "archival-sync-app",
