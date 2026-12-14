@@ -10,7 +10,7 @@ struct ActivityView: View {
                 ContentUnavailableView {
                     Label(Copy.activityTitle, systemImage: "clock")
                 } description: {
-                    Text(Copy.activityEmpty)
+                    Text(model.state.heads?.main == nil ? Copy.activityFirstSync : Copy.activityEmpty)
                 }
             } else {
                 List {

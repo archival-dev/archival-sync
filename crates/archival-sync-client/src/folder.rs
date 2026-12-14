@@ -27,6 +27,8 @@ const FULL_SYNC: Duration = Duration::from_secs(5 * 60);
 pub enum Watched<'a> {
     /// Something in the folder changed; a sync follows once it settles.
     Changed,
+    /// A sync has started; `Synced` follows when it ends.
+    Syncing,
     Synced(&'a Result<Summary>),
     /// The remote was checked and has not changed since the last sync.
     Checked,
@@ -89,6 +91,7 @@ impl Folder {
         let remote = self.client.remote();
         let (mut active, mut main) = (Instant::now(), None);
         loop {
+            on(Watched::Syncing);
             let version = remote.version().await.ok().flatten();
             let synced = self.sync().await;
             let synced_at = version.filter(|_| synced.is_ok());

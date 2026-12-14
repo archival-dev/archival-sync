@@ -87,7 +87,8 @@ async fn a_folder_is_set_up_synced_and_changed_through_events() {
         (nodes.len() == 2).then_some(nodes)
     })
     .await;
-    assert!(app.state().folder.unwrap().synced.at_ms.is_some());
+    let synced = eventually(async || Some(app.state().folder?.synced).filter(|s| !s.syncing)).await;
+    assert!(synced.at_ms.is_some());
     let first = nodes.iter().find(|node| node.machine == "studio").unwrap();
 
     app.send(Event::Navigate(Route::Activity)).await;

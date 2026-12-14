@@ -3,7 +3,7 @@ import Foundation
 
 enum Format {
     static func bytes(_ count: UInt64) -> String {
-        Int64(clamping: count).formatted(.byteCount(style: .file))
+        Int64(clamping: count).formatted(.byteCount(style: .file, spellsOutZero: false))
     }
 
     static func time(_ ms: UInt64) -> String {
@@ -39,6 +39,7 @@ extension Synced {
     var text: String? {
         if removed { return Copy.navRemoved }
         if error != nil { return Copy.navSyncFailed }
+        if syncing { return Copy.navSyncing }
         return atMs.map { Copy.navSynced(time: Format.time($0)) }
     }
 

@@ -28,7 +28,9 @@ struct BrowserView: View {
                 .padding(.vertical, 8)
                 Divider()
                 if let listing {
-                    if listing.entries.isEmpty {
+                    if listing.commit.isEmpty {
+                        ContentUnavailableView(Copy.browserFirstSync, systemImage: "arrow.triangle.2.circlepath")
+                    } else if listing.entries.isEmpty {
                         ContentUnavailableView(Copy.browserEmpty, systemImage: "folder")
                     } else {
                         List(listing.entries, id: \.path) { entry in

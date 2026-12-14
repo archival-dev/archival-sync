@@ -377,6 +377,7 @@ impl<H: Host> App<H> {
                 }
             }
             let synced = Synced {
+                syncing: false,
                 at_ms: Some(platform::now_ms()),
                 error,
                 removed,
@@ -401,20 +402,42 @@ impl<H: Host> App<H> {
         self.restatus_folder(root);
     }
 
+    fn syncing(&self, root: &Path) {
+        let path = shown(root);
+        self.folder(|folder| {
+            if let Some(summary) = folder.folders.iter_mut().find(|f| f.path == path) {
+                summary.synced.syncing = true;
+            }
+            if folder.path.as_deref() == Some(&path) {
+                folder.synced.syncing = true;
+            }
+        });
+    }
+
     /// Opens the synced folder at `path` and keeps it syncing until it is removed.
     fn keep(&self, path: &Path) -> Answer<()> {
         let opened = Arc::new(SyncedFolder::open(path, &LocalCredentials(path)).map_err(text)?);
         let identity = opened.client().identity().map_err(text)?;
         let root = opened.client().root().to_path_buf();
-        let (app, watching, watched) = (self.this.clone(), opened.clone(), root.clone());
-        let report = move |synced: Option<Option<String>>| {
-            if let Some(app) = app.upgrade() {
-                app.watched(&watched, synced);
-            }
+        let summary = FolderSummary {
+            path: shown(&root),
+            ..FolderSummary::default()
         };
+        self.folder(|folder| folder.folders.push(summary));
+        let (app, watching, watched) = (self.this.clone(), opened.clone(), root.clone());
         let watching = tokio::spawn(async move {
+            let report = |synced: Option<Option<String>>| {
+                if let Some(app) = app.upgrade() {
+                    app.watched(&watched, synced);
+                }
+            };
             let stopped = watching
-                .watch(|watched| match watched {
+                .watch(|event| match event {
+                    Watched::Syncing => {
+                        if let Some(app) = app.upgrade() {
+                            app.syncing(&watched);
+                        }
+                    }
                     Watched::Changed => report(None),
                     Watched::Synced(synced) => report(Some(synced.as_ref().err().map(text))),
                     Watched::Checked => report(Some(None)),
@@ -432,11 +455,6 @@ impl<H: Host> App<H> {
             watching,
             statuses: BTreeMap::new(),
         });
-        let summary = FolderSummary {
-            path: shown(&root),
-            ..FolderSummary::default()
-        };
-        self.folder(|folder| folder.folders.push(summary));
         self.remember_folders();
         self.restatus_folder(&root);
         Ok(())

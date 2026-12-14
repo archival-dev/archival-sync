@@ -229,6 +229,8 @@ impl FileStatus {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(rename_all = "camelCase")]
 pub struct Synced {
+    /// A sync is running.
+    pub syncing: bool,
     pub at_ms: Option<u64>,
     pub error: Option<String>,
     /// This machine no longer has access to the folder on the hosted service, and the folder has

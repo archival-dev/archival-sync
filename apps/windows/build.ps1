@@ -130,7 +130,8 @@ try {
     if ($iscc -and $updateKey) {
         if ($env:SPARKLE_ED_PRIVATE_KEY) {
             Step 'update feeds'
-            $edition = if ($Cloud) { @('--cloud') } else { @() }
+            # @() keeps one flag an array: splatting a string passes its characters.
+            $edition = @(if ($Cloud) { '--cloud' })
             dotnet run --project (Join-Path $Windows 'ArchivalSync.Appcast') -c $Configuration -- $Dist $version @edition
         }
         else {

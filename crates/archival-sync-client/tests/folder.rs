@@ -67,7 +67,7 @@ async fn a_watched_folder_syncs_edits_and_shows_them() {
             .watch(|watched| match watched {
                 Watched::Synced(synced) => assert!(synced.is_ok()),
                 Watched::Checked => checks.store(true, Ordering::Relaxed),
-                Watched::Changed => {}
+                Watched::Changed | Watched::Syncing => {}
             })
             .await
     });

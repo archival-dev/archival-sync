@@ -11,8 +11,9 @@ struct SettingsView: View {
                 if folder?.folders.isEmpty ?? true {
                     Text(Copy.settingsFoldersEmpty).foregroundStyle(.secondary)
                 }
-                ForEach(folder?.folders ?? [], id: \.path) { summary in
-                    row(summary, shown: summary.path == folder?.path)
+                let folders = folder?.folders ?? []
+                ForEach(folders, id: \.path) { summary in
+                    row(summary, shown: folders.count > 1 && summary.path == folder?.path)
                 }
                 Button(Copy.settingsFoldersAdd) {
                     model.send(.navigate(.setup))
