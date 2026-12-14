@@ -7,12 +7,13 @@ use crate::{
         button, clear_list,
         confirm::Confirm,
         graph::GraphView,
-        settings::{sync_status, Settings},
+        label,
+        settings::{sync_reason, sync_status, Settings},
         setup::Setup,
     },
 };
 use adw::prelude::*;
-use archival_sync_app::{Connection, Event, Replaced, Route, State};
+use archival_sync_app::{Connection, Event, Replaced, Route, State, Synced};
 use gtk::{gio, glib};
 use std::{cell::RefCell, rc::Rc};
 
@@ -25,7 +26,7 @@ pub struct Ui {
     tabs: gtk::Box,
     tab: [gtk::ToggleButton; 3],
     busy: gtk::Spinner,
-    failed: gtk::Image,
+    failed: SyncProblem,
     show_deleted: gio::SimpleAction,
     progress: gtk::ProgressBar,
     notice: adw::Banner,
@@ -39,6 +40,73 @@ pub struct Ui {
     settings: Settings,
     /// The route to return to when the Settings window closes.
     back: Rc<RefCell<Route>>,
+}
+
+/// The header's warning that the folder shown last failed to sync, opening why and a retry. It
+/// stays while a retry runs, so its popover stays open to show how the retry went.
+struct SyncProblem {
+    button: gtk::MenuButton,
+    title: gtk::Label,
+    reason: gtk::Label,
+    retry: gtk::Button,
+    retrying: gtk::Spinner,
+}
+
+impl SyncProblem {
+    fn new(ctx: &Ctx) -> Self {
+        let title = label("", &["heading"]);
+        let reason = label("", &["dim-label"]);
+        reason.set_wrap(true);
+        reason.set_max_width_chars(40);
+        let retry = button("nav.sync-now", &[]);
+        let retrying = gtk::Spinner::new();
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        actions.set_halign(gtk::Align::End);
+        actions.append(&retrying);
+        actions.append(&retry);
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        body.set_margin_top(6);
+        body.set_margin_bottom(6);
+        body.set_margin_start(6);
+        body.set_margin_end(6);
+        body.append(&title);
+        body.append(&reason);
+        body.append(&actions);
+        let button = gtk::MenuButton::builder()
+            .icon_name("dialog-warning-symbolic")
+            .popover(&gtk::Popover::builder().child(&body).build())
+            .visible(false)
+            .build();
+        button.add_css_class("error");
+        let sending = ctx.clone();
+        retry.connect_clicked(move |_| sending.send(Event::SyncNow));
+        SyncProblem {
+            button,
+            title,
+            reason,
+            retry,
+            retrying,
+        }
+    }
+
+    fn render(&self, synced: Option<&Synced>) {
+        let Some(synced) = synced.filter(|synced| synced.removed || synced.error.is_some()) else {
+            self.button.popdown();
+            self.button.set_visible(false);
+            return;
+        };
+        let (status, _) = sync_status(synced).unwrap_or_default();
+        let reason = sync_reason(synced);
+        self.button.set_visible(true);
+        self.button.set_tooltip_text(Some(reason.unwrap_or(&status)));
+        self.title.set_label(&status);
+        self.reason.set_label(reason.unwrap_or_default());
+        self.reason.set_visible(reason.is_some());
+        self.retry.set_visible(!synced.removed);
+        self.retry.set_sensitive(!synced.syncing);
+        self.retrying.set_visible(synced.syncing);
+        self.retrying.set_spinning(synced.syncing);
+    }
 }
 
 fn menu() -> gio::Menu {
@@ -85,8 +153,7 @@ impl Ui {
 
         let title = adw::WindowTitle::new(&t("app.title"), "");
         let busy = gtk::Spinner::new();
-        let failed = gtk::Image::from_icon_name("dialog-warning-symbolic");
-        failed.add_css_class("error");
+        let failed = SyncProblem::new(&ctx);
         let show_deleted =
             gio::SimpleAction::new_stateful("show-deleted", None, &false.to_variant());
         show_deleted.set_enabled(false);
@@ -104,7 +171,7 @@ impl Ui {
         let header = adw::HeaderBar::builder().title_widget(&title).build();
         header.pack_start(&tabs);
         header.pack_end(&more);
-        header.pack_end(&failed);
+        header.pack_end(&failed.button);
         header.pack_end(&busy);
 
         let progress = gtk::ProgressBar::new();
@@ -270,10 +337,8 @@ impl Ui {
         self.title
             .set_title(&name.unwrap_or_else(|| t("app.title")));
         let synced = folder.filter(|_| connected).map(|folder| &folder.synced);
-        let (status, failed) = synced.and_then(sync_status).unwrap_or_default();
-        self.failed.set_visible(failed);
-        let error = synced.and_then(|synced| synced.error.as_deref());
-        self.failed.set_tooltip_text(Some(error.unwrap_or(&status)));
+        let (status, _) = synced.and_then(sync_status).unwrap_or_default();
+        self.failed.render(synced);
         self.title.set_subtitle(&status);
 
         let progress = state.working.and_then(|working| working.progress);

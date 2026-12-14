@@ -29,6 +29,22 @@ public class CopyTests
     }
 
     [Fact]
+    public void A_retry_shows_as_syncing_and_keeps_why_the_last_sync_failed()
+    {
+        var failed = new Synced(false, 1, "access denied", false);
+        Assert.Equal("Sync failed", Words.Synced(failed));
+        Assert.True(Words.Failing(failed));
+
+        var retrying = new Synced(true, 1, "access denied", false);
+        Assert.Equal("Syncing…", Words.Synced(retrying));
+        Assert.False(Words.Failing(retrying));
+        Assert.True(Words.Failed(retrying));
+        Assert.Equal("access denied", Words.Reason(retrying));
+
+        Assert.Null(Words.Reason(new Synced(false, 1, "forbidden", true)));
+    }
+
+    [Fact]
     public void Codes_are_kebab_case()
     {
         Assert.Equal("over-free-limit", Copy.Kebab(nameof(Standing.OverFreeLimit)));

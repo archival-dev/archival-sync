@@ -38,12 +38,19 @@ extension AppState {
 extension Synced {
     var text: String? {
         if removed { return Copy.navRemoved }
-        if error != nil { return Copy.navSyncFailed }
         if syncing { return Copy.navSyncing }
+        if error != nil { return Copy.navSyncFailed }
         return atMs.map { Copy.navSynced(time: Format.time($0)) }
     }
 
+    /// The last sync failed, even if another is now running.
     var failed: Bool { removed || error != nil }
+
+    /// `text` reports a failure rather than a sync in progress.
+    var failing: Bool { failed && !syncing }
+
+    /// Why the last sync failed; being removed is its own explanation.
+    var reason: String? { removed ? nil : error }
 }
 
 extension Kind {

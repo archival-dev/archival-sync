@@ -259,17 +259,11 @@ impl<H: Host> App<H> {
                 }
             }
             Event::RemoveFolder { path } => self.confirm(Confirmation::RemoveFolder { path }),
+            // Each folder's watcher runs the sync, so its status shows it running and how it went.
             Event::SyncNow => {
-                let folders: Vec<Arc<SyncedFolder>> = {
-                    let kept = self.folders.lock().unwrap();
-                    kept.iter().map(|kept| kept.folder.clone()).collect()
-                };
-                for folder in folders {
-                    if let Err(error) = folder.sync().await {
-                        self.fail(NoticeKind::SyncFailed, error);
-                    }
+                for kept in self.folders.lock().unwrap().iter() {
+                    kept.folder.nudge();
                 }
-                self.refresh().await;
             }
             #[cfg(feature = "cloud")]
             Event::Subscribe => self.open_billing("subscribe"),

@@ -26,16 +26,23 @@ pub struct Settings {
     standing: gtk::Label,
 }
 
-/// What to say about a folder's last sync, and whether it is a failure.
+/// What to say about a folder's sync, and whether it is a failure; a retry running is not.
 pub fn sync_status(synced: &Synced) -> Option<(String, bool)> {
     if synced.removed {
         Some((t("nav.removed"), true))
+    } else if synced.syncing {
+        Some((t("nav.syncing"), false))
     } else if synced.error.is_some() {
         Some((t("nav.sync-failed"), true))
     } else {
         let at = format::time(synced.at_ms?);
         Some((tv("nav.synced", &[("time", &at)]), false))
     }
+}
+
+/// Why a folder's last sync failed; being removed is its own explanation.
+pub fn sync_reason(synced: &Synced) -> Option<&str> {
+    synced.error.as_deref().filter(|_| !synced.removed)
 }
 
 impl Settings {
@@ -130,6 +137,7 @@ impl Settings {
             let row = adw::ActionRow::builder()
                 .use_markup(false)
                 .title(&summary.path)
+                .subtitle_lines(4)
                 .activatable(true)
                 .build();
             let (sending, path) = (ctx.clone(), summary.path.clone());
@@ -138,9 +146,6 @@ impl Settings {
                 sending.send(Event::ShowFolder { path: path.clone() });
                 show_main();
             });
-            if folder.path.as_ref() == Some(&summary.path) {
-                row.add_suffix(&label(&t("settings.folders.shown"), &["dim-label"]));
-            }
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             let remove = button("settings.folders.remove", &["destructive-action"]);
             let (sending, path) = (ctx.clone(), summary.path.clone());
@@ -170,14 +175,17 @@ impl Settings {
                 let replaced = tv("settings.folders.replaced", &[("count", &count)]);
                 status = [status, replaced].join(" · ");
             }
+            let reason = sync_reason(&summary.synced);
+            if let Some(reason) = reason {
+                status = [status.as_str(), reason].join("\n");
+            }
             row.set_subtitle(&status);
             if failed {
                 row.add_css_class("failed");
             } else {
                 row.remove_css_class("failed");
             }
-            let error = summary.synced.error.as_deref();
-            row.set_tooltip_text(error.filter(|_| failed));
+            row.set_tooltip_text(reason);
         }
     }
 

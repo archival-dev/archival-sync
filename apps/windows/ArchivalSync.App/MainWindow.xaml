@@ -50,8 +50,13 @@
                               VerticalAlignment="Center" Visibility="Collapsed" Click="OnShowDeleted" />
                 </Grid>
 
-                <!-- The notice, then a warning for each replaced revision. -->
+                <!-- Why the folder last failed to sync, the notice, then a warning for each replaced revision. -->
                 <StackPanel x:Name="Bars" Grid.Row="1" Padding="16,4" Spacing="4">
+                    <InfoBar x:Name="SyncBar" Severity="Error" IsOpen="False" IsClosable="False">
+                        <InfoBar.ActionButton>
+                            <Button x:Name="SyncNowButton" Content="{copy:T Key=nav.sync-now}" Click="OnSyncNow" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                     <InfoBar x:Name="NoticeBar" Severity="Error" IsOpen="False" IsClosable="True"
                              CloseButtonClick="OnNoticeClosed" />
                     <StackPanel x:Name="ReplacedBars" Spacing="4" />

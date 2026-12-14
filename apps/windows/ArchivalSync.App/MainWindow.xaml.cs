@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         Commands.Visibility = view.Navigation ? Visibility.Visible : Visibility.Collapsed;
 
         RenderCommands(state);
+        RenderSyncBar(view.Navigation ? state.Folder?.Synced : null);
         RenderBars(state);
 
         selecting = true;
@@ -112,8 +113,7 @@ public sealed partial class MainWindow : Window
         var synced = state.Folder?.Synced;
         SyncedText.Text = synced is null ? "" : Words.Synced(synced);
         SyncedText.Foreground = WindowHelp.Brush(
-            synced is not null && Words.Failed(synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
-        ToolTipService.SetToolTip(SyncedText, synced?.Error);
+            synced is not null && Words.Failing(synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
 
         var progress = state.Working?.Progress;
         Progress.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
@@ -125,6 +125,23 @@ public sealed partial class MainWindow : Window
         ShowDeletedBox.Visibility = state.Owner ? Visibility.Visible : Visibility.Collapsed;
         ShowDeletedBox.IsChecked = state.ShowDeleted;
     }
+
+    /// <summary>Stays open while a retry runs, so the bar shows how the retry went.</summary>
+    private void RenderSyncBar(Synced? synced)
+    {
+        if (synced is null || !Words.Failed(synced))
+        {
+            SyncBar.IsOpen = false;
+            return;
+        }
+        SyncBar.Title = Words.Synced(synced);
+        SyncBar.Message = Words.Reason(synced) ?? "";
+        SyncNowButton.Visibility = synced.Removed ? Visibility.Collapsed : Visibility.Visible;
+        SyncNowButton.IsEnabled = !synced.Syncing;
+        SyncBar.IsOpen = true;
+    }
+
+    private void OnSyncNow(object sender, RoutedEventArgs e) => shell.Send(new Event.SyncNow());
 
     private void RenderBars(State state)
     {

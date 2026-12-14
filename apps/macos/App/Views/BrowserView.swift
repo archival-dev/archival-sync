@@ -27,20 +27,23 @@ struct BrowserView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 Divider()
-                if let listing {
-                    if listing.commit.isEmpty {
-                        ContentUnavailableView(Copy.browserFirstSync, systemImage: "arrow.triangle.2.circlepath")
-                    } else if listing.entries.isEmpty {
-                        ContentUnavailableView(Copy.browserEmpty, systemImage: "folder")
-                    } else {
-                        List(listing.entries, id: \.path) { entry in
-                            row(entry, commit: commit, listed: listing.commit)
+                Group {
+                    if let listing {
+                        if listing.commit.isEmpty {
+                            ContentUnavailableView(Copy.browserFirstSync, systemImage: "arrow.triangle.2.circlepath")
+                        } else if listing.entries.isEmpty {
+                            ContentUnavailableView(Copy.browserEmpty, systemImage: "folder")
+                        } else {
+                            List(listing.entries, id: \.path) { entry in
+                                row(entry, commit: commit, listed: listing.commit)
+                            }
+                            .listStyle(.inset)
                         }
-                        .listStyle(.inset)
+                    } else {
+                        Color.clear
                     }
-                } else {
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }

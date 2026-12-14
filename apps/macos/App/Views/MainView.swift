@@ -61,9 +61,7 @@ private struct FolderView: View {
                     ProgressView().controlSize(.small)
                 }
                 if let synced = state.folder?.synced, synced.failed {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                        .help(synced.error ?? synced.text ?? "")
+                    SyncProblem(synced: synced)
                 }
                 if state.owner {
                     Toggle(isOn: showDeleted) {
@@ -98,6 +96,50 @@ private struct FolderView: View {
             case .history: model.send(.navigate(.graph(path: "", node: nil)))
             case nil: break
             }
+        }
+    }
+}
+
+/// Stays while a retry runs, so its popover stays open to show how the retry went.
+private struct SyncProblem: View {
+    @Environment(Model.self) private var model
+    let synced: Synced
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            open.toggle()
+        } label: {
+            Label {
+                Text(Copy.navSyncFailed)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            }
+        }
+        .help(synced.reason ?? synced.text ?? "")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(synced.text ?? Copy.navSyncFailed).font(.headline)
+                if let reason = synced.reason {
+                    Text(reason)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !synced.removed {
+                    HStack {
+                        Spacer()
+                        if synced.syncing {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button(Copy.navSyncNow) { model.send(.syncNow) }
+                            .disabled(synced.syncing)
+                    }
+                    .padding(.top, 4)
+                }
+            }
+            .padding(16)
+            .frame(width: 320, alignment: .leading)
         }
     }
 }

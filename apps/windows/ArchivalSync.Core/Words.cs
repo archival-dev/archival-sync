@@ -10,15 +10,22 @@ public static class Words
 
     public static string Notice(NoticeKind kind) => Copy.T($"notice.{Copy.Kebab(kind.ToString())}");
 
-    /// <summary>How a synced folder last synced; empty before it has.</summary>
+    /// <summary>How a synced folder last synced, or that it is syncing now; empty before it has.</summary>
     public static string Synced(Synced synced) =>
         synced.Removed ? Copy.T("nav.removed")
+        : synced.Syncing ? Copy.T("nav.syncing")
         : synced.Error is not null ? Copy.T("nav.sync-failed")
         : synced.AtMs is { } at ? Copy.T("nav.synced", ("time", Format.Time(at)))
         : "";
 
-    /// <summary>Whether a folder's status shows as a failure: its sync failed or it was removed.</summary>
+    /// <summary>Whether a folder's last sync failed or it was removed, even if a retry is running.</summary>
     public static bool Failed(Synced synced) => synced.Removed || synced.Error is not null;
+
+    /// <summary>Whether a folder's status shows as a failure rather than a retry running.</summary>
+    public static bool Failing(Synced synced) => Failed(synced) && !synced.Syncing;
+
+    /// <summary>Why a folder's last sync failed; being removed is its own explanation.</summary>
+    public static string? Reason(Synced synced) => synced.Removed ? null : synced.Error;
 
     public static string Replaced(Replaced replaced)
     {

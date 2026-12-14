@@ -44,14 +44,14 @@ public sealed partial class SettingsWindow : Window
             return;
         }
         FoldersEmpty.Visibility = folder.Folders.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var key = string.Join('|', folder.Folders.Select(f => $"{f.Path}:{Words.Synced(f.Synced)}:{f.Synced.Error}:{f.Replaced}")) + $"|{folder.Path}";
+        var key = string.Join('|', folder.Folders.Select(f => $"{f.Path}:{Words.Synced(f.Synced)}:{f.Synced.Error}:{f.Replaced}"));
         if (key != shownFolders)
         {
             shownFolders = key;
             Folders.Children.Clear();
             foreach (var summary in folder.Folders)
             {
-                Folders.Children.Add(FolderRow(summary, summary.Path == folder.Path));
+                Folders.Children.Add(FolderRow(summary));
             }
         }
 
@@ -76,7 +76,7 @@ public sealed partial class SettingsWindow : Window
     }
 
     /// <summary>A synced folder as a card: clicking it shows the folder in the main window.</summary>
-    private FrameworkElement FolderRow(FolderSummary summary, bool shown)
+    private FrameworkElement FolderRow(FolderSummary summary)
     {
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -87,10 +87,20 @@ public sealed partial class SettingsWindow : Window
         var status = new TextBlock
         {
             Text = Words.Synced(summary.Synced),
-            Foreground = WindowHelp.Brush(Words.Failed(summary.Synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"),
+            Foreground = WindowHelp.Brush(Words.Failing(summary.Synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"),
         };
-        ToolTipService.SetToolTip(status, summary.Synced.Error);
         text.Children.Add(status);
+        if (Words.Reason(summary.Synced) is { } reason)
+        {
+            text.Children.Add(new TextBlock
+            {
+                Text = reason,
+                TextWrapping = TextWrapping.Wrap,
+                MaxLines = 3,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = WindowHelp.Brush("TextFillColorSecondaryBrush"),
+            });
+        }
         if (summary.Replaced > 0)
         {
             text.Children.Add(new TextBlock
@@ -102,18 +112,7 @@ public sealed partial class SettingsWindow : Window
         var inside = new Grid { ColumnSpacing = 8 };
         inside.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         inside.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        inside.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inside.Children.Add(text);
-        if (shown)
-        {
-            var pill = new Border
-            {
-                Style = (Style)Application.Current.Resources["Pill"],
-                Child = new TextBlock { Text = Copy.T("settings.folders.shown") },
-            };
-            Grid.SetColumn(pill, 1);
-            inside.Children.Add(pill);
-        }
         var chevron = new FontIcon
         {
             Glyph = "",
@@ -121,7 +120,7 @@ public sealed partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = WindowHelp.Brush("TextFillColorTertiaryBrush"),
         };
-        Grid.SetColumn(chevron, 2);
+        Grid.SetColumn(chevron, 1);
         inside.Children.Add(chevron);
 
         var card = new Button

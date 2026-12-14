@@ -11,9 +11,8 @@ struct SettingsView: View {
                 if folder?.folders.isEmpty ?? true {
                     Text(Copy.settingsFoldersEmpty).foregroundStyle(.secondary)
                 }
-                let folders = folder?.folders ?? []
-                ForEach(folders, id: \.path) { summary in
-                    row(summary, shown: folders.count > 1 && summary.path == folder?.path)
+                ForEach(folder?.folders ?? [], id: \.path) { summary in
+                    row(summary)
                 }
                 Button(Copy.settingsFoldersAdd) {
                     model.send(.navigate(.setup))
@@ -43,7 +42,7 @@ struct SettingsView: View {
         }
     }
 
-    private func row(_ summary: FolderSummary, shown: Bool) -> some View {
+    private func row(_ summary: FolderSummary) -> some View {
         HStack(spacing: 10) {
             Button {
                 model.send(.showFolder(path: summary.path))
@@ -58,8 +57,13 @@ struct SettingsView: View {
                         if let status = summary.synced.text {
                             Text(status)
                                 .font(.callout)
-                                .foregroundStyle(summary.synced.failed ? Color.red : .secondary)
-                                .help(summary.synced.error ?? "")
+                                .foregroundStyle(summary.synced.failing ? Color.red : .secondary)
+                        }
+                        if let reason = summary.synced.reason {
+                            Text(reason)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(3)
                         }
                         if summary.replaced > 0 {
                             Text(Copy.settingsFoldersReplaced(count: String(summary.replaced)))
@@ -68,9 +72,6 @@ struct SettingsView: View {
                         }
                     }
                     Spacer()
-                    if shown {
-                        Text(Copy.settingsFoldersShown).foregroundStyle(.secondary)
-                    }
                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())

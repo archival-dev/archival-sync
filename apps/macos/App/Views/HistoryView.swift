@@ -33,6 +33,7 @@ struct HistoryView: View {
                 if let graph {
                     if graph.nodes.isEmpty {
                         ContentUnavailableView(Copy.graphEmpty, systemImage: "arrow.triangle.branch")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         Legend(lanes: graph.lanes)
                         GraphList(graph: graph, selected: node, pinned: graph.folder ? nil : pinned) { id in
