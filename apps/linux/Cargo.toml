@@ -1,6 +1,6 @@
 [package]
 name = "archival-sync-linux"
-version = "0.2.2"
+version = "0.2.3"
 description = "Keep folders of large files in sync between computers."
 edition.workspace = true
 license.workspace = true
