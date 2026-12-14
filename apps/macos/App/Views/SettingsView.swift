@@ -88,10 +88,18 @@ struct SettingsView: View {
         let total = Format.money(cents: billing.billCents)
         switch billing.plan {
         case .free:
-            Text(Copy.settingsPlanFree).fontWeight(.semibold)
+            LabeledContent {
+                Button(Copy.settingsPlanUpgrade) { model.send(.subscribe) }
+            } label: {
+                Text(Copy.settingsPlanFree).fontWeight(.semibold)
+            }
             Text(Copy.settingsPlanUsageFree(stored: stored, limit: Format.bytes(billing.freeBytes)))
         case .paid:
-            Text(Copy.settingsPlanPaid).fontWeight(.semibold)
+            LabeledContent {
+                Button(Copy.settingsPlanCancel) { model.send(.manageBilling) }
+            } label: {
+                Text(Copy.settingsPlanPaid).fontWeight(.semibold)
+            }
             Text(Copy.settingsPlanUsagePaid(stored: stored, included: Format.bytes(billing.includedBytes)))
             if billing.extraBlocks == 0 {
                 Text(Copy.settingsPlanBill(total: total))

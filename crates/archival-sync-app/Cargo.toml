@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # A synced folder on this machine: setting one up, keeping it synced, checking revisions out.
-folder = ["dep:archival-sync-client", "dep:tokio"]
+folder = ["dep:archival-sync-client", "dep:tokio", "archival-sync-hosted?/listen"]
 # The hosted service in place of a bucket: accounts, the folders they share, and enrolling a machine.
 cloud = ["dep:archival-sync-hosted", "dep:getrandom", "dep:serde_json", "archival-sync-client?/cloud"]
 # The bindings a browser drives the app through.

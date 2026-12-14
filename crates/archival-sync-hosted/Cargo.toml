@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Hearing from the service over a socket it holds open, as a desktop app does.
+listen = ["dep:futures-util", "dep:rustls", "dep:rustls-platform-verifier", "dep:tokio", "dep:tokio-tungstenite"]
+
 [dependencies]
 archival-sync = { version = "0.1.0", path = "../archival-sync" }
 archival-sync-s3 = { version = "0.1.0", path = "../archival-sync-s3" }
@@ -17,5 +21,13 @@ thiserror = "2.0.21"
 web-time = "1.1.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["sink"], optional = true }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
+rustls-platform-verifier = { version = "0.7.1", optional = true }
 sha2 = "0.11.3"
+tokio = { version = "1.54.1", features = ["macros", "time"], optional = true }
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["connect", "__rustls-tls"], optional = true }
 ulid = "3.0.0"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt"] }

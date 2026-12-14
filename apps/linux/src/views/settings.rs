@@ -20,6 +20,8 @@ pub struct Settings {
     badges: adw::PreferencesGroup,
     plan: adw::PreferencesGroup,
     plan_name: adw::ActionRow,
+    upgrade: gtk::Button,
+    cancel: gtk::Button,
     bill: adw::ActionRow,
     standing: gtk::Label,
 }
@@ -50,6 +52,10 @@ impl Settings {
             .title(t("settings.plan.title"))
             .build();
         let plan_name = adw::ActionRow::builder().use_markup(false).build();
+        let upgrade = button("settings.plan.upgrade", &["suggested-action"]);
+        let cancel = button("settings.plan.cancel", &[]);
+        plan_name.add_suffix(&upgrade);
+        plan_name.add_suffix(&cancel);
         let bill = adw::ActionRow::builder().use_markup(false).build();
         let standing = label("", &["error"]);
         standing.set_wrap(true);
@@ -80,6 +86,10 @@ impl Settings {
 
         let sending = ctx.clone();
         how.connect_clicked(move |_| sending.send(Event::OpenBadgeSettings));
+        let subscribing = ctx.clone();
+        upgrade.connect_clicked(move |_| subscribing.send(Event::Subscribe));
+        let managing = ctx.clone();
+        cancel.connect_clicked(move |_| managing.send(Event::ManageBilling));
         let going = ctx.clone();
         window.connect_close_request(move |_| {
             going.go(back());
@@ -95,6 +105,8 @@ impl Settings {
             badges,
             plan,
             plan_name,
+            upgrade,
+            cancel,
             bill,
             standing,
         }
@@ -188,6 +200,8 @@ impl Settings {
                 )
             }
         });
+        self.upgrade.set_visible(billing.plan == Plan::Free);
+        self.cancel.set_visible(billing.plan == Plan::Paid);
         let total = format::money(billing.bill_cents);
         self.bill.set_visible(billing.plan == Plan::Paid);
         self.bill.set_title(&if billing.extra_blocks > 0 {

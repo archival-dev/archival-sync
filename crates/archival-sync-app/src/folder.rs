@@ -21,6 +21,12 @@ use std::{
 
 #[cfg(feature = "cloud")]
 const ENROLLMENT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long listening waits to try again, at first and at most.
+#[cfg(feature = "cloud")]
+const LISTEN_RETRY: (std::time::Duration, std::time::Duration) = (
+    std::time::Duration::from_secs(1),
+    std::time::Duration::from_secs(120),
+);
 
 struct Given(S3Access);
 
@@ -38,12 +44,23 @@ pub(crate) struct Kept {
     folder: Arc<SyncedFolder>,
     identity: Identity,
     watching: tokio::task::JoinHandle<()>,
+    /// Hearing from the hosted service, for a folder synced with it.
+    #[cfg(feature = "cloud")]
+    listening: Option<tokio::task::JoinHandle<()>>,
     /// The status of everything in the folder, keyed by `/`-separated path under `root`, with
     /// the folder itself at the empty path.
     statuses: BTreeMap<String, FileStatus>,
 }
 
 impl Kept {
+    fn stop(&self) {
+        self.watching.abort();
+        #[cfg(feature = "cloud")]
+        if let Some(listening) = &self.listening {
+            listening.abort();
+        }
+    }
+
     fn key(&self, path: &Path) -> Option<String> {
         let under = [&self.root, &self.real_root]
             .into_iter()
@@ -254,6 +271,10 @@ impl<H: Host> App<H> {
                 }
                 self.refresh().await;
             }
+            #[cfg(feature = "cloud")]
+            Event::Subscribe => self.open_billing("subscribe"),
+            #[cfg(feature = "cloud")]
+            Event::ManageBilling => self.open_billing("manage"),
             Event::Badges { on } => self.folder(|folder| folder.badges = Some(on)),
             Event::OpenBadgeSettings => self.host.open_badge_settings(),
             _ => {}
@@ -373,7 +394,7 @@ impl<H: Host> App<H> {
             if removed {
                 let folders = self.folders.lock().unwrap();
                 if let Some(kept) = folders.iter().find(|kept| kept.root == root) {
-                    kept.watching.abort();
+                    kept.stop();
                 }
             }
             let synced = Synced {
@@ -447,12 +468,16 @@ impl<H: Host> App<H> {
                 report(Some(Some(text(error))));
             }
         });
+        #[cfg(feature = "cloud")]
+        let listening = self.listen(&root);
         self.folders.lock().unwrap().push(Kept {
             real_root: resolved(&root),
             root: root.clone(),
             folder: opened,
             identity,
             watching,
+            #[cfg(feature = "cloud")]
+            listening,
             statuses: BTreeMap::new(),
         });
         self.remember_folders();
@@ -510,7 +535,7 @@ impl<H: Host> App<H> {
             found.map(|at| folders.remove(at))
         };
         if let Some(removed) = removed {
-            removed.watching.abort();
+            removed.stop();
             let cleared: Vec<_> = removed
                 .statuses
                 .keys()
@@ -606,6 +631,64 @@ impl<H: Host> App<H> {
         self.folder(|folder| folder.setting_up = false);
     }
 
+    /// Sends the member to the web app to change their plan, which a machine may not do itself.
+    #[cfg(feature = "cloud")]
+    fn open_billing(&self, action: &str) {
+        let service = self.host.service();
+        let url = format!("{}/app/?billing={action}", service.trim_end_matches('/'));
+        self.host.open_url(&url);
+    }
+
+    /// Hears from the hosted service when a plan the folder at `root` syncs under changes, where it
+    /// syncs with the service.
+    #[cfg(feature = "cloud")]
+    fn listen(&self, root: &Path) -> Option<tokio::task::JoinHandle<()>> {
+        use archival_sync_hosted::{Heard, Service, Stopped};
+        let token = archival_sync_client::device_token(root).ok().flatten()?;
+        let service = Service::new(&self.host.service());
+        let (app, root) = (self.this.clone(), root.to_path_buf());
+        Some(tokio::spawn(async move {
+            let (mut wait, mut opened_before) = (LISTEN_RETRY.0, false);
+            loop {
+                let started = std::time::Instant::now();
+                let stopped = service
+                    .listen(&token, |heard| {
+                        let missed = matches!(heard, Heard::Opened) && opened_before;
+                        opened_before = true;
+                        if missed || matches!(heard, Heard::PlanChanged) {
+                            if let Some(app) = app.upgrade() {
+                                app.plan_changed(&root);
+                            }
+                        }
+                    })
+                    .await;
+                if let Stopped::Refused = stopped {
+                    return;
+                }
+                if started.elapsed() > LISTEN_RETRY.1 {
+                    wait = LISTEN_RETRY.0;
+                }
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(LISTEN_RETRY.1);
+            }
+        }))
+    }
+
+    /// Syncs the folder at `root` now that a plan it syncs under changed, and reads the plan again
+    /// if the folder is shown.
+    #[cfg(feature = "cloud")]
+    fn plan_changed(&self, root: &Path) {
+        if let Some(folder) = self.kept(root) {
+            folder.nudge();
+        }
+        let is_shown = self.state().folder.and_then(|folder| folder.path) == Some(shown(root));
+        if let (true, Some(app)) = (is_shown, self.this.upgrade()) {
+            tokio::spawn(async move {
+                let _ = app.load_folder_billing().await;
+            });
+        }
+    }
+
     /// Reads the plan of the member the folder shown syncs as, where it syncs with the hosted
     /// service.
     #[cfg(feature = "cloud")]
@@ -679,7 +762,7 @@ async fn connect_bucket(root: &Path, machine: String, user: String, bucket: Buck
 impl<H: Host> Drop for App<H> {
     fn drop(&mut self) {
         for kept in self.folders.lock().unwrap().iter() {
-            kept.watching.abort();
+            kept.stop();
         }
     }
 }

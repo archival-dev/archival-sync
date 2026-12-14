@@ -17,7 +17,14 @@
 
                 <StackPanel x:Name="PlanSection" Spacing="6" Visibility="Collapsed">
                     <TextBlock Text="{copy:T Key=settings.plan.title}" Style="{StaticResource SectionTitle}" />
-                    <TextBlock x:Name="PlanName" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PlanName" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <Button x:Name="PlanChange" Grid.Column="1" Click="OnPlanChange" />
+                    </Grid>
                     <TextBlock x:Name="PlanUsage" TextWrapping="Wrap" />
                     <TextBlock x:Name="PlanBill" TextWrapping="Wrap" />
                     <InfoBar x:Name="PlanStanding" Severity="Warning" IsClosable="False" />

@@ -107,6 +107,8 @@
   "settings.plan.title": "Plan and storage",
   "settings.plan.free": "Free",
   "settings.plan.paid": "Archival Sync",
+  "settings.plan.upgrade": "Upgrade",
+  "settings.plan.cancel": "Cancel",
   "settings.plan.usage.free": "{stored} of {limit} used across the folders you own.",
   "settings.plan.usage.paid": "{stored} stored across the folders you own. Your plan includes {included}.",
   "settings.plan.bill": "Current bill: {total} per month.",

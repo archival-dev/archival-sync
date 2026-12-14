@@ -15,6 +15,7 @@ public sealed partial class SettingsWindow : Window
     private readonly AppShell shell;
     private readonly Confirmer confirmer;
     private string? shownFolders;
+    private Plan? shownPlan;
 
     public SettingsWindow(AppShell shell)
     {
@@ -59,6 +60,8 @@ public sealed partial class SettingsWindow : Window
             var (name, usage, bill, standing) = Words.Plan(billing);
             PlanSection.Visibility = Visibility.Visible;
             PlanName.Text = name;
+            shownPlan = billing.Plan;
+            PlanChange.Content = Copy.T(billing.Plan == Plan.Free ? "settings.plan.upgrade" : "settings.plan.cancel");
             PlanUsage.Text = usage;
             PlanBill.Text = bill ?? "";
             PlanBill.Visibility = bill is null ? Visibility.Collapsed : Visibility.Visible;
@@ -140,6 +143,18 @@ public sealed partial class SettingsWindow : Window
         Grid.SetColumn(remove, 1);
         row.Children.Add(remove);
         return row;
+    }
+
+    private void OnPlanChange(object sender, RoutedEventArgs e)
+    {
+        if (shownPlan == Plan.Free)
+        {
+            shell.Send(new Event.Subscribe());
+        }
+        else if (shownPlan == Plan.Paid)
+        {
+            shell.Send(new Event.ManageBilling());
+        }
     }
 
     private void OnAdd(object sender, RoutedEventArgs e)

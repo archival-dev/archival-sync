@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, Mutex, Notify};
 
 const REMOTE_POLL: Duration = Duration::from_secs(5);
 /// How often the remote is checked once nothing has changed here or there for [`IDLE_AFTER`].
@@ -38,6 +38,7 @@ pub struct Folder {
     client: Client<Remote>,
     /// Held by whatever is syncing or changing the folder.
     turn: Mutex<()>,
+    nudged: Notify,
 }
 
 impl Folder {
@@ -54,6 +55,7 @@ impl Folder {
         Ok(Self {
             client,
             turn: Mutex::new(()),
+            nudged: Notify::new(),
         })
     }
 
@@ -69,8 +71,13 @@ impl Folder {
         self.client.sync().await
     }
 
-    /// Syncs whenever the folder or the remote changes, reporting each change, sync and check to
-    /// `on`.
+    /// Has [`Folder::watch`] sync now rather than at its next check.
+    pub fn nudge(&self) {
+        self.nudged.notify_one();
+    }
+
+    /// Syncs whenever the folder or the remote changes, or when nudged, reporting each change,
+    /// sync and check to `on`.
     pub async fn watch(&self, mut on: impl FnMut(Watched)) -> Result<()> {
         let (events, mut changed) = mpsc::unbounded_channel();
         // `notify` reports paths under the path watched, which on Windows lacks the `\\?\` prefix
@@ -113,6 +120,10 @@ impl Folder {
                         on(Watched::Changed);
                         tokio::time::sleep(Options::default().settle).await;
                         while changed.try_recv().is_ok() {}
+                        active = Instant::now();
+                        break;
+                    }
+                    _ = self.nudged.notified() => {
                         active = Instant::now();
                         break;
                     }

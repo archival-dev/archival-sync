@@ -18,6 +18,11 @@ use web_time::{SystemTime, UNIX_EPOCH};
 
 pub use reqwest::Method;
 
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+mod listen;
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+pub use listen::{Heard, Stopped};
+
 pub const DEFAULT_SERVICE: &str = "https://sync.archival.dev";
 
 const RENEW_BEFORE_MS: u64 = 5 * 60 * 1000;

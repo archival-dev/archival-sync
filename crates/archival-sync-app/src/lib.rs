@@ -175,7 +175,9 @@ impl<H: Host> App<H> {
             | Event::SyncNow
             | Event::DismissReplaced { .. }
             | Event::Badges { .. }
-            | Event::OpenBadgeSettings) => self.folder_event(event).await,
+            | Event::OpenBadgeSettings
+            | Event::Subscribe
+            | Event::ManageBilling) => self.folder_event(event).await,
             #[cfg(all(feature = "cloud", not(feature = "folder")))]
             event => self.account_event(event).await,
             #[allow(unreachable_patterns)]
