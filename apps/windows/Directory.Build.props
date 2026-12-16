@@ -6,7 +6,7 @@
     <Company>Fuck Billionaires, LLC</Company>
     <Product>Archival Sync</Product>
     <Copyright>Fuck Billionaires, LLC</Copyright>
-    <Version>0.2.3</Version>
+    <Version>0.2.4</Version>
     <!-- The public half of the Ed25519 key the update feeds are signed with, as base64 (Sparkle's
          SUPublicEDKey on macOS). Empty builds an app without an updater. -->
     <UpdatePublicKey>n5eBSBNnuYzxpMHYyt9kK02AtXsV8toxU/Z3GS1erMY=</UpdatePublicKey>
