@@ -5,7 +5,7 @@ use crate::{
     locations::StoredLocations, remote, scan, Client, Credentials, Options, Remote, Result,
     Summary, STATE_DIR,
 };
-use archival_sync::{ui, Hash, RefName, RevId, Store};
+use archival_sync::{store::get_ref, ui, Hash, RefName, RevId, Store};
 use notify::{RecursiveMode, Watcher};
 use std::{
     collections::BTreeMap,
@@ -65,7 +65,10 @@ impl Folder {
 
     pub async fn sync(&self) -> Result<Summary> {
         let _turn = self.turn.lock().await;
-        if self.client.local().refs().await?.is_empty() {
+        if get_ref(self.client.local(), &RefName::main())
+            .await?
+            .is_none()
+        {
             self.client.remote().pack_if_new().await?;
         }
         self.client.sync().await

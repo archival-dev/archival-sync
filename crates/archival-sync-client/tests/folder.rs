@@ -127,16 +127,16 @@ async fn a_watched_folder_syncs_edits_and_shows_them() {
     watch.abort();
 }
 
-/// Needs `ARCHIVAL_SYNC_S3_ENDPOINT`, `ARCHIVAL_SYNC_S3_ACCESS_KEY` and
-/// `ARCHIVAL_SYNC_S3_SECRET_KEY`; without them it passes without running.
-#[tokio::test(flavor = "multi_thread")]
-async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
+/// A test bucket's access and a fresh location in it, from `ARCHIVAL_SYNC_S3_ENDPOINT`,
+/// `ARCHIVAL_SYNC_S3_ACCESS_KEY` and `ARCHIVAL_SYNC_S3_SECRET_KEY`. Tests that need one pass
+/// without running when they are not set.
+fn test_bucket() -> Option<(S3Access, String)> {
     let (Ok(endpoint), Ok(access_key_id), Ok(secret_access_key)) = (
         env::var("ARCHIVAL_SYNC_S3_ENDPOINT"),
         env::var("ARCHIVAL_SYNC_S3_ACCESS_KEY"),
         env::var("ARCHIVAL_SYNC_S3_SECRET_KEY"),
     ) else {
-        return;
+        return None;
     };
     let access = S3Access {
         endpoint: Some(endpoint),
@@ -147,7 +147,17 @@ async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
     };
     let bucket =
         env::var("ARCHIVAL_SYNC_S3_BUCKET").unwrap_or_else(|_| "archival-sync-test".into());
-    let location = format!("s3://{bucket}/test-{}", ulid::Ulid::generate());
+    Some((
+        access,
+        format!("s3://{bucket}/test-{}", ulid::Ulid::generate()),
+    ))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
+    let Some((access, location)) = test_bucket() else {
+        return;
+    };
 
     let dir = tempfile::tempdir().unwrap();
     let (studio, laptop) = (dir.path().join("studio"), dir.path().join("laptop"));
@@ -178,7 +188,7 @@ async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
         "a folder first synced by this build"
     );
 
-    let location = format!("s3://{bucket}/test-{}", ulid::Ulid::generate());
+    let (_, location) = test_bucket().expect("checked above");
     let Remote::S3(old) = Remote::open(&location, &credentials).unwrap() else {
         panic!()
     };
@@ -192,6 +202,28 @@ async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
         .await
         .unwrap();
     assert!(!old.packs().await.unwrap(), "a folder machines already use");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_upload_cut_short_keeps_its_data_in_packs_when_it_resumes() {
+    let Some((access, location)) = test_bucket() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let studio = dir.path().join("studio");
+    fs::create_dir_all(&studio).unwrap();
+    member(&studio, Path::new(&location), "studio");
+    set_s3_access(&studio, &access).unwrap();
+    fs::write(studio.join("mix.bin"), vec![7u8; 200_000]).unwrap();
+    let folder = Folder::open(&studio, &LocalCredentials(&studio)).unwrap();
+    eventually(async || folder.client().capture().await.unwrap()).await;
+
+    folder.sync().await.unwrap();
+
+    let Remote::S3(remote) = Remote::open(&location, &LocalCredentials(&studio)).unwrap() else {
+        panic!()
+    };
+    assert!(remote.packs().await.unwrap());
 }
 
 #[tokio::test(flavor = "multi_thread")]

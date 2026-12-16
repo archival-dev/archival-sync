@@ -45,8 +45,8 @@ struct Shown {
     download: Option<Progress>,
     /// While uploading, the size of each file still to reach the remote.
     unsent: BTreeMap<String, u64>,
-    /// Bytes sent since a file last reached the remote: the part of the next file sent so far.
-    partial: u64,
+    /// Bytes sent of each file on its way to the remote.
+    partial: BTreeMap<String, u64>,
 }
 
 /// Where a client's sync stands, shared with whoever shows it.
@@ -137,17 +137,17 @@ impl sync::Progress for Tracker {
             if sent.is_empty() {
                 return;
             }
-            upload.bytes = upload.bytes.saturating_sub(shown.partial);
-            shown.partial = 0;
             for path in sent {
+                let partial = shown.partial.remove(&path).unwrap_or(0);
                 upload.files += 1;
+                upload.bytes = upload.bytes.saturating_sub(partial);
                 upload.bytes += shown.unsent.remove(&path).unwrap_or(0);
             }
             shown.shown = Some(upload.clone());
         });
     }
 
-    fn copied(&self, direction: Direction, bytes: u64) {
+    fn copied(&self, direction: Direction, path: &str, bytes: u64) {
         self.with(|shown| match direction {
             Direction::Out => {
                 let Some(upload) = &mut shown.upload else {
@@ -158,7 +158,7 @@ impl sync::Progress for Tracker {
                     .unwrap_or(u64::MAX)
                     .saturating_sub(upload.bytes);
                 let bytes = bytes.min(room);
-                shown.partial += bytes;
+                *shown.partial.entry(path.to_string()).or_default() += bytes;
                 upload.bytes += bytes;
                 shown.shown = Some(upload.clone());
             }
@@ -191,7 +191,7 @@ mod tests {
 
         tracker.present(Direction::Out, "art");
         assert_eq!((shown().files, shown().bytes), (2, 30));
-        tracker.copied(Direction::Out, 3);
+        tracker.copied(Direction::Out, "notes.txt", 3);
         assert_eq!(shown().bytes, 33);
         tracker.present(Direction::Out, "notes.txt");
         tracker.present(Direction::Out, "");
@@ -200,11 +200,25 @@ mod tests {
     }
 
     #[test]
+    fn files_sent_side_by_side_each_count_once() {
+        let tracker = Tracker::default();
+        tracker.start_sync([("a.wav".to_string(), 10), ("b.wav".to_string(), 10)].into());
+        let bytes = || tracker.get().unwrap().bytes;
+        tracker.copied(Direction::Out, "a.wav", 4);
+        tracker.copied(Direction::Out, "b.wav", 6);
+        tracker.present(Direction::Out, "a.wav");
+        assert_eq!(bytes(), 16);
+        tracker.copied(Direction::Out, "b.wav", 4);
+        tracker.present(Direction::Out, "b.wav");
+        assert_eq!(bytes(), 20);
+    }
+
+    #[test]
     fn a_download_shows_once_content_comes_in() {
         let tracker = Tracker::default();
         tracker.start_sync(BTreeMap::new());
         assert_eq!(tracker.get(), None);
-        tracker.copied(Direction::In, 100);
+        tracker.copied(Direction::In, "take.wav", 100);
         let shown = tracker.get().unwrap();
         assert_eq!(
             (shown.phase, shown.bytes, shown.total_bytes),

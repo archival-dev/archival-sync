@@ -21,7 +21,7 @@ impl Progress for Heard {
         }
     }
 
-    fn copied(&self, direction: Direction, bytes: u64) {
+    fn copied(&self, direction: Direction, _path: &str, bytes: u64) {
         if direction == Direction::Out {
             *self.copied.lock().unwrap() += bytes;
         }

@@ -290,6 +290,56 @@ mod packs {
     }
 
     #[tokio::test]
+    async fn an_upload_begun_without_packs_finishes_in_packs_and_reads_back() {
+        let Some(remote) = store().await else { return };
+        let prefix = remote.prefix().to_string();
+        let local = MemStore::new();
+        let mut root = tree::empty(&local).await.unwrap();
+        let content = bytes(4, 30_000_000);
+        let blob = edit(&local, &mut root, 10, &content).await;
+        assert_eq!(blob.height, 2);
+
+        let top = local.get(blob.hash, None).await.unwrap();
+        let leaves = blob::children(&top).unwrap();
+        let ((sent, _), (half, _)) = (leaves[0], leaves[1]);
+        for (node, share) in [(sent, usize::MAX), (half, 2)] {
+            let bytes = local.get(node, None).await.unwrap();
+            let children = blob::children(&bytes).unwrap();
+            let mut chunks = Vec::new();
+            for (chunk, _) in children.iter().take(children.len().min(share)) {
+                chunks.push((*chunk, local.get(*chunk, None).await.unwrap()));
+            }
+            if share == usize::MAX {
+                remote.put_node(node, bytes, chunks).await.unwrap();
+            } else {
+                for (chunk, bytes) in chunks {
+                    remote.put(chunk, bytes).await.unwrap();
+                }
+            }
+        }
+
+        remote.enable_packs().await.unwrap();
+        sync(&local, &again(&prefix)).await.unwrap();
+
+        let unsent = local.get(leaves[2].0, None).await.unwrap();
+        let unsent: Vec<Hash> = blob::children(&unsent)
+            .unwrap()
+            .into_iter()
+            .map(|(h, _)| h)
+            .collect();
+        assert!(
+            remote.has(&unsent).await.unwrap().iter().all(|held| !held),
+            "what was left to send went into packs"
+        );
+        let reader = again(&prefix);
+        let found = file(&reader).await;
+        assert_eq!(
+            blob::read(&reader, &found, 0..found.size).await.unwrap(),
+            content
+        );
+    }
+
+    #[tokio::test]
     async fn a_file_is_packed_and_read_back() {
         let Some(remote) = store().await else { return };
         let prefix = remote.prefix().to_string();

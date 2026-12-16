@@ -12,6 +12,7 @@ typescript = ["dep:typescript-type-def"]
 uniffi = ["dep:uniffi"]
 
 [dependencies]
+async-lock = "3"
 async-trait = "0.1"
 blake3 = "1"
 bytes = "1"

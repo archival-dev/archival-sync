@@ -389,6 +389,10 @@ impl<B: Bearer> HostedStore<B> {
         self.store().await?.enable_packs().await
     }
 
+    pub async fn packs(&self) -> archival_sync::Result<bool> {
+        self.store().await?.packs().await
+    }
+
     pub fn with_locations(mut self, locations: Arc<dyn Locations>) -> Self {
         self.locations = locations;
         self

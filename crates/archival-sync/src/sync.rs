@@ -10,8 +10,24 @@ use crate::{
     store::{get_verified, has_one},
     tree, BoxFut, Entry, Error, Hash, MaybeSend, RefName, Result, Store,
 };
+use async_lock::Semaphore;
 use bytes::Bytes;
+use futures::{stream, StreamExt, TryStreamExt};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// Requests asking a store which of a batch of hashes it has.
+const CHECKS_AT_ONCE: usize = 4;
+/// Blob nodes and loose chunks whose content is in memory on its way between the stores, each
+/// up to a few tens of megabytes.
+const TRANSFERS_AT_ONCE: usize = if cfg!(any(target_os = "ios", target_os = "android")) {
+    4
+} else {
+    16
+};
+/// Entries of one folder listing copied at once.
+const ENTRIES_AT_ONCE: usize = 16;
+/// Children of one map or blob node copied at once.
+const BRANCHES_AT_ONCE: usize = 4;
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct SyncReport {
@@ -36,8 +52,8 @@ pub trait Progress: MaybeSend {
     /// copied to, whether this sync copied it or it was there already. A path may be reported
     /// more than once.
     fn present(&self, _direction: Direction, _path: &str) {}
-    /// `bytes` of file content reached the store it is copied to.
-    fn copied(&self, _direction: Direction, _bytes: u64) {}
+    /// `bytes` of the content of the file at `path` reached the store it is copied to.
+    fn copied(&self, _direction: Direction, _path: &str, _bytes: u64) {}
     /// Whether to hear of each path found present in a folder this sync copies, which costs
     /// reading the folder's listing from the store copied from.
     fn wants_present(&self, _direction: Direction) -> bool {
@@ -47,10 +63,25 @@ pub trait Progress: MaybeSend {
 
 impl Progress for () {}
 
+struct Limits {
+    checks: Semaphore,
+    transfers: Semaphore,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            checks: Semaphore::new(CHECKS_AT_ONCE),
+            transfers: Semaphore::new(TRANSFERS_AT_ONCE),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Report<'a> {
     progress: &'a dyn Progress,
     direction: Direction,
+    limits: &'a Limits,
 }
 
 impl Report<'_> {
@@ -58,8 +89,13 @@ impl Report<'_> {
         self.progress.present(self.direction, path);
     }
 
-    fn copied(self, bytes: u64) {
-        self.progress.copied(self.direction, bytes);
+    fn copied(self, path: &str, bytes: u64) {
+        self.progress.copied(self.direction, path, bytes);
+    }
+
+    async fn has<S: Store>(self, store: &S, hashes: &[Hash]) -> Result<Vec<bool>> {
+        let _check = self.limits.checks.acquire().await;
+        store.has(hashes).await
     }
 }
 
@@ -75,13 +111,16 @@ pub async fn sync_reporting<A: Store, B: Store>(
     b: &B,
     progress: &dyn Progress,
 ) -> Result<SyncReport> {
+    let limits = Limits::default();
     let out = Report {
         progress,
         direction: Direction::Out,
+        limits: &limits,
     };
     let into = Report {
         progress,
         direction: Direction::In,
+        limits: &limits,
     };
     let (listed_a, listed_b) = (a.refs().await?, b.refs().await?);
     let mut purges = Purges::default();
@@ -208,9 +247,11 @@ pub async fn is_ancestor<S: Store>(store: &S, ancestor: Hash, descendant: Hash) 
 
 /// Copy `head` and everything reachable from it that `to` lacks, parents before children.
 pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Result<()> {
+    let limits = Limits::default();
     let report = Report {
         progress: &(),
         direction: Direction::Out,
+        limits: &limits,
     };
     copy(from, to, head, &Purges::default(), &Skip::default(), report).await
 }
@@ -287,7 +328,7 @@ async fn copy_contents<A: Store, B: Store>(
     for change in &commit.changes {
         if let Some(Entry::File { blob, .. }) = &change.entry {
             if !skip.contains(&change.path, &blob.hash) && !has_one(to, blob.hash).await? {
-                copy_blob_node(from, to, blob.hash, blob.height, report).await?;
+                copy_blob_node(from, to, blob.hash, blob.height, &change.path, report).await?;
                 report.present(&change.path);
             }
         }
@@ -329,17 +370,22 @@ fn copy_map<'a, A: Store, B: Store>(
         match postcard::from_bytes::<Node>(&bytes)? {
             Node::Inner(_, children) => {
                 let hashes: Vec<Hash> = children.into_iter().map(|(_, h)| h).collect();
-                let have = to.has(&hashes).await?;
+                let have = report.has(to, &hashes).await?;
                 let listened = report.progress.wants_present(report.direction);
-                for (child, have) in hashes.into_iter().zip(have) {
-                    match &dirs {
-                        _ if !have => copy_map(from, to, child, dirs.clone(), report).await?,
-                        Some((_, folder)) if listened => {
-                            report_present(from, child, folder, report).await?
+                let dirs = &dirs;
+                stream::iter(hashes.into_iter().zip(have))
+                    .map(|(child, have)| async move {
+                        match dirs {
+                            _ if !have => copy_map(from, to, child, dirs.clone(), report).await,
+                            Some((_, folder)) if listened => {
+                                report_present(from, child, folder, report).await
+                            }
+                            _ => Ok(()),
                         }
-                        _ => {}
-                    }
-                }
+                    })
+                    .buffer_unordered(BRANCHES_AT_ONCE)
+                    .try_collect::<()>()
+                    .await?;
             }
             Node::Leaf(entries) if dirs.is_some() => {
                 let (skip, folder) = dirs.expect("checked above");
@@ -359,20 +405,26 @@ fn copy_map<'a, A: Store, B: Store>(
                         Entry::Dir { root } => *root,
                     })
                     .collect();
-                let have = to.has(&hashes).await?;
-                for ((path, entry), have) in entries.into_iter().zip(have) {
-                    match entry {
-                        _ if have => {}
-                        Entry::File { blob, .. } => {
-                            copy_blob_node(from, to, blob.hash, blob.height, report).await?
+                let have = report.has(to, &hashes).await?;
+                stream::iter(entries.into_iter().zip(have))
+                    .map(|((path, entry), have)| async move {
+                        match entry {
+                            _ if have => {}
+                            Entry::File { blob, .. } => {
+                                copy_blob_node(from, to, blob.hash, blob.height, &path, report)
+                                    .await?
+                            }
+                            Entry::Dir { root } => {
+                                let dirs = Some((skip, format!("{path}/")));
+                                copy_map(from, to, root, dirs, report).await?
+                            }
                         }
-                        Entry::Dir { root } => {
-                            let dirs = Some((skip, format!("{path}/")));
-                            copy_map(from, to, root, dirs, report).await?
-                        }
-                    }
-                    report.present(&path);
-                }
+                        report.present(&path);
+                        Ok::<_, Error>(())
+                    })
+                    .buffer_unordered(ENTRIES_AT_ONCE)
+                    .try_collect::<()>()
+                    .await?;
             }
             Node::Leaf(_) => {}
         }
@@ -409,48 +461,53 @@ fn copy_blob_node<'a, A: Store, B: Store>(
     to: &'a B,
     hash: Hash,
     height: u8,
+    path: &'a str,
     report: Report<'a>,
 ) -> BoxFut<'a, Result<()>> {
     Box::pin(async move {
-        let bytes = get_verified(from, hash).await?;
-        if height > 0 {
-            let node: BlobNode = postcard::from_bytes(&bytes)?;
-            let hashes: Vec<Hash> = node.0.into_iter().map(|(h, _)| h).collect();
-            let have = if height == 1 {
-                to.has_children(&hashes).await?
-            } else {
-                to.has(&hashes).await?
-            };
-            let mut seen = HashSet::new();
-            let missing: Vec<Hash> = hashes
-                .into_iter()
-                .zip(have)
-                .filter(|(hash, have)| !have && seen.insert(*hash))
-                .map(|(h, _)| h)
-                .collect();
-            if height == 1 {
-                let chunks = from.get_children(hash, &missing).await?;
-                if let Some((chunk, _)) = missing
-                    .iter()
-                    .zip(&chunks)
-                    .find(|(h, b)| Hash::of(b) != **h)
-                {
-                    return Err(Error::Corrupt(*chunk));
-                }
-                let sent = chunks.iter().map(|chunk| chunk.len() as u64).sum();
-                to.put_node(hash, bytes, missing.into_iter().zip(chunks).collect())
-                    .await?;
-                report.copied(sent);
-                return Ok(());
-            }
-            for child in missing {
-                copy_blob_node(from, to, child, height - 1, report).await?;
-            }
-            return to.put(hash, bytes).await;
+        if height == 0 {
+            let _transfer = report.limits.transfers.acquire().await;
+            let bytes = get_verified(from, hash).await?;
+            let sent = bytes.len() as u64;
+            to.put(hash, bytes).await?;
+            report.copied(path, sent);
+            return Ok(());
         }
-        let sent = bytes.len() as u64;
-        to.put(hash, bytes).await?;
-        report.copied(sent);
-        Ok(())
+        let bytes = get_verified(from, hash).await?;
+        let node: BlobNode = postcard::from_bytes(&bytes)?;
+        let hashes: Vec<Hash> = node.0.into_iter().map(|(h, _)| h).collect();
+        let missing = |have: Vec<bool>| {
+            let mut seen = HashSet::new();
+            hashes
+                .iter()
+                .zip(have)
+                .filter(|(hash, have)| !have && seen.insert(**hash))
+                .map(|(h, _)| *h)
+                .collect::<Vec<Hash>>()
+        };
+        if height == 1 {
+            let _transfer = report.limits.transfers.acquire().await;
+            let missing = missing(to.has_children(&hashes).await?);
+            let chunks = from.get_children(hash, &missing).await?;
+            if let Some((chunk, _)) = missing
+                .iter()
+                .zip(&chunks)
+                .find(|(h, b)| Hash::of(b) != **h)
+            {
+                return Err(Error::Corrupt(*chunk));
+            }
+            let sent = chunks.iter().map(|chunk| chunk.len() as u64).sum();
+            to.put_node(hash, bytes, missing.into_iter().zip(chunks).collect())
+                .await?;
+            report.copied(path, sent);
+            return Ok(());
+        }
+        let missing = missing(report.has(to, &hashes).await?);
+        stream::iter(missing)
+            .map(|child| copy_blob_node(from, to, child, height - 1, path, report))
+            .buffer_unordered(BRANCHES_AT_ONCE)
+            .try_collect::<()>()
+            .await?;
+        to.put(hash, bytes).await
     })
 }
