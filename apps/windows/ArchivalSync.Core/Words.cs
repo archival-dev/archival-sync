@@ -53,8 +53,8 @@ public static class Words
 
     /// <summary>How far along a running sync is, from 0 to 1, where there is a total to measure against.</summary>
     public static double? Fraction(SyncProgress progress) =>
-        progress.TotalBytes is > 0 and var bytes ? Math.Min(1, (double)progress.Bytes / bytes.Value)
-        : progress.TotalFiles is > 0 and var files ? Math.Min(1, (double)progress.Files / files.Value)
+        progress.TotalBytes is > 0 and var bytes ? Math.Min(1, (double)progress.Bytes / bytes)
+        : progress.TotalFiles is > 0 and var files ? Math.Min(1, (double)progress.Files / files)
         : null;
 
     public static string Replaced(Replaced replaced)
