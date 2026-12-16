@@ -75,6 +75,7 @@ public sealed partial class MainWindow : Window
 
         RenderCommands(state);
         RenderSyncBar(view.Navigation ? state.Folder?.Synced : null);
+        RenderSyncProgress(view.Navigation ? state.Folder?.Synced : null);
         RenderBars(state);
 
         selecting = true;
@@ -124,6 +125,23 @@ public sealed partial class MainWindow : Window
 
         ShowDeletedBox.Visibility = state.Owner ? Visibility.Visible : Visibility.Collapsed;
         ShowDeletedBox.IsChecked = state.ShowDeleted;
+    }
+
+    private void RenderSyncProgress(Synced? synced)
+    {
+        var progress = synced is { Syncing: true } ? synced.Progress : null;
+        SyncProgressPanel.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
+        if (progress is null)
+        {
+            return;
+        }
+        var fraction = Words.Fraction(progress);
+        SyncProgressBar.IsIndeterminate = fraction is null;
+        SyncProgressBar.Value = fraction ?? 0;
+        SyncPhaseText.Text = Words.Phase(progress);
+        SyncDoneText.Text = Words.Done(progress);
+        SyncPathText.Text = progress.Path ?? "";
+        SyncPathText.Visibility = progress.Path is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Stays open while a retry runs, so the bar shows how the retry went.</summary>

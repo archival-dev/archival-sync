@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Model.self) private var model
+    @State private var openAtLogin = LoginItem.on
 
     var body: some View {
         let folder = model.state.folder
@@ -30,6 +31,14 @@ struct SettingsView: View {
                     Button(Copy.settingsBadgesOpen) { model.send(.openBadgeSettings) }
                 }
             }
+            Section {
+                Toggle(Copy.settingsLoginOpen, isOn: Binding {
+                    openAtLogin
+                } set: { on in
+                    LoginItem.set(on)
+                    openAtLogin = LoginItem.on
+                })
+            }
         }
         .formStyle(.grouped)
         .frame(width: 580)
@@ -37,6 +46,7 @@ struct SettingsView: View {
         .navigationTitle(Copy.settingsTitle)
         .confirming(.settings)
         .onAppear {
+            openAtLogin = LoginItem.on
             // The engine reads the plan only on its Settings route.
             if folder?.cloud == true { model.send(.navigate(.settings)) }
         }
@@ -64,6 +74,9 @@ struct SettingsView: View {
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(3)
+                        }
+                        if summary.synced.syncing, let progress = summary.synced.progress {
+                            SyncProgressView(progress: progress).padding(.top, 2)
                         }
                         if summary.replaced > 0 {
                             Text(Copy.settingsFoldersReplaced(count: String(summary.replaced)))

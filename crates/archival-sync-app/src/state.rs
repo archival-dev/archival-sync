@@ -236,6 +236,35 @@ pub struct Synced {
     /// This machine no longer has access to the folder on the hosted service, and the folder has
     /// stopped syncing.
     pub removed: bool,
+    /// How far the running sync has got, once it has something to show.
+    pub progress: Option<SyncProgress>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(rename_all = "camelCase")]
+pub struct SyncProgress {
+    pub phase: SyncPhase,
+    pub bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub files: u64,
+    pub total_files: Option<u64>,
+    /// The file being worked on, where there is one.
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[serde(rename_all = "camelCase")]
+pub enum SyncPhase {
+    /// Reading edited files into the folder's store.
+    Reading,
+    Uploading,
+    Downloading,
+    /// Writing others' changes into the folder.
+    Writing,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

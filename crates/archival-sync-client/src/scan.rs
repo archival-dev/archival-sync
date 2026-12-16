@@ -69,3 +69,32 @@ pub(crate) fn walk(root: &Path) -> io::Result<BTreeMap<String, Stat>> {
     }
     Ok(out)
 }
+
+/// What the folder at `dir` holds, by name: a file's size, or `None` for a folder.
+pub(crate) fn children(dir: &Path) -> io::Result<BTreeMap<String, Option<u64>>> {
+    let mut out = BTreeMap::new();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if ignored(&name) {
+            continue;
+        }
+        match fs::symlink_metadata(entry.path()) {
+            Ok(meta) if meta.is_dir() => {
+                out.insert(name, None);
+            }
+            Ok(meta) if meta.is_file() => {
+                out.insert(name, Some(meta.len()));
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}

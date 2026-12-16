@@ -42,7 +42,7 @@ internal static class Make
             Path: null,
             Machine: null,
             User: null,
-            Synced: new Synced(false, null, null, false),
+            Synced: new Synced(false, null, null, false, null),
             Replaced: [],
             Chosen: null,
             SettingUp: false,

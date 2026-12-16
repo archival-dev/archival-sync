@@ -29,7 +29,7 @@ struct BrowserView: View {
                 Divider()
                 Group {
                     if let listing {
-                        if listing.commit.isEmpty {
+                        if listing.entries.isEmpty, listing.commit.isEmpty {
                             ContentUnavailableView(Copy.browserFirstSync, systemImage: "arrow.triangle.2.circlepath")
                         } else if listing.entries.isEmpty {
                             ContentUnavailableView(Copy.browserEmpty, systemImage: "folder")
@@ -69,11 +69,16 @@ struct BrowserView: View {
             if entry.deleted {
                 Badge(Copy.browserPurged, .red)
             }
+            if entry.syncing {
+                Label(Copy.browserSyncing, systemImage: "arrow.triangle.2.circlepath")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             if let size = entry.size {
                 Text(Format.bytes(size))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                if !entry.deleted {
+                if !entry.deleted, !listed.isEmpty {
                     Button(Copy.browserDownload) {
                         model.send(.download(path: entry.path, size: size, at: .commit(listed)))
                     }

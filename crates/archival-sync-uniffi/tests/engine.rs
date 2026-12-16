@@ -101,8 +101,13 @@ fn a_shell_sets_up_a_folder_syncs_it_and_downloads_from_it() {
     eventually(&desk, |state| {
         (state.connection == Connection::Connected).then_some(())
     });
+    let remembered = if cfg!(feature = "cloud") {
+        "folder"
+    } else {
+        "bucket-folder"
+    };
     assert_eq!(
-        fs::read_to_string(config.join("folder")).unwrap().trim(),
+        fs::read_to_string(config.join(remembered)).unwrap().trim(),
         studio.display().to_string()
     );
 

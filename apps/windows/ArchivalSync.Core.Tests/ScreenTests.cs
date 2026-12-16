@@ -35,7 +35,7 @@ public class ScreenTests
     [Fact]
     public void Folders_set_up_and_replaced_are_counted()
     {
-        var synced = new Synced(false, null, null, false);
+        var synced = new Synced(false, null, null, false, null);
         Assert.False(Screen.SetUp(Make.State()));
         var state = Make.State(folder: Make.Folder(new FolderSummary("C:\\a", synced, 2), new FolderSummary("D:\\b", synced, 1)));
         Assert.True(Screen.SetUp(state));

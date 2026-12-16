@@ -8,7 +8,7 @@ use crate::{
     merge::merge_mains,
     purge::{self, Purges, Skip},
     store::{get_verified, has_one},
-    tree, BoxFut, Entry, Error, Hash, RefName, Result, Store,
+    tree, BoxFut, Entry, Error, Hash, MaybeSend, RefName, Result, Store,
 };
 use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -23,9 +23,66 @@ pub struct SyncReport {
     pub conflicts: Vec<RefName>,
 }
 
+/// Which way a sync copies content: `Out` from `a` to `b`, `In` from `b` to `a`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Out,
+    In,
+}
+
+/// Hears how far a sync's copying has got.
+pub trait Progress: MaybeSend {
+    /// Everything at `path`, a file or a folder (`""` for the whole tree), is in the store it is
+    /// copied to, whether this sync copied it or it was there already. A path may be reported
+    /// more than once.
+    fn present(&self, _direction: Direction, _path: &str) {}
+    /// `bytes` of file content reached the store it is copied to.
+    fn copied(&self, _direction: Direction, _bytes: u64) {}
+    /// Whether to hear of each path found present in a folder this sync copies, which costs
+    /// reading the folder's listing from the store copied from.
+    fn wants_present(&self, _direction: Direction) -> bool {
+        false
+    }
+}
+
+impl Progress for () {}
+
+#[derive(Clone, Copy)]
+struct Report<'a> {
+    progress: &'a dyn Progress,
+    direction: Direction,
+}
+
+impl Report<'_> {
+    fn present(self, path: &str) {
+        self.progress.present(self.direction, path);
+    }
+
+    fn copied(self, bytes: u64) {
+        self.progress.copied(self.direction, bytes);
+    }
+}
+
 /// Bring both stores' refs to the same commits, copying whatever chunks each side lacks except
 /// content either side's purges deleted. Purges are copied but not applied; see `purge::settle`.
 pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
+    sync_reporting(a, b, &()).await
+}
+
+/// [`sync`], telling `progress` how its copying goes.
+pub async fn sync_reporting<A: Store, B: Store>(
+    a: &A,
+    b: &B,
+    progress: &dyn Progress,
+) -> Result<SyncReport> {
+    let out = Report {
+        progress,
+        direction: Direction::Out,
+    };
+    let into = Report {
+        progress,
+        direction: Direction::In,
+    };
     let (listed_a, listed_b) = (a.refs().await?, b.refs().await?);
     let mut purges = Purges::default();
     purges.add(a, &listed_a).await?;
@@ -61,7 +118,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
         match (x, y) {
             (x, y) if x == y => {}
             (Some(x), None) => {
-                copy(a, b, x, &purges, &skip_a).await?;
+                copy(a, b, x, &purges, &skip_a, out).await?;
                 record(
                     &mut report.pushed,
                     &mut report.conflicts,
@@ -70,7 +127,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                 );
             }
             (None, Some(y)) => {
-                copy(b, a, y, &purges, &skip_b).await?;
+                copy(b, a, y, &purges, &skip_b, into).await?;
                 record(
                     &mut report.pulled,
                     &mut report.conflicts,
@@ -80,7 +137,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
             }
             (Some(x), Some(y)) => {
                 if has_one(b, x).await? && is_ancestor(b, x, y).await? {
-                    copy(b, a, y, &purges, &skip_b).await?;
+                    copy(b, a, y, &purges, &skip_b, into).await?;
                     record(
                         &mut report.pulled,
                         &mut report.conflicts,
@@ -88,7 +145,7 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                         a.cas_ref(name, Some(x), y).await?,
                     );
                 } else if has_one(a, y).await? && is_ancestor(a, y, x).await? {
-                    copy(a, b, x, &purges, &skip_a).await?;
+                    copy(a, b, x, &purges, &skip_a, out).await?;
                     record(
                         &mut report.pushed,
                         &mut report.conflicts,
@@ -96,9 +153,9 @@ pub async fn sync<A: Store, B: Store>(a: &A, b: &B) -> Result<SyncReport> {
                         b.cas_ref(name, Some(y), x).await?,
                     );
                 } else if *name == RefName::main() {
-                    copy(b, a, y, &purges, &skip_b).await?;
+                    copy(b, a, y, &purges, &skip_b, into).await?;
                     let merged = merge_mains(a, x, y).await?;
-                    copy(a, b, merged, &purges, &skip_a).await?;
+                    copy(a, b, merged, &purges, &skip_a, out).await?;
                     record(
                         &mut report.pulled,
                         &mut report.conflicts,
@@ -151,7 +208,11 @@ pub async fn is_ancestor<S: Store>(store: &S, ancestor: Hash, descendant: Hash) 
 
 /// Copy `head` and everything reachable from it that `to` lacks, parents before children.
 pub async fn copy_commit<A: Store, B: Store>(from: &A, to: &B, head: Hash) -> Result<()> {
-    copy(from, to, head, &Purges::default(), &Skip::default()).await
+    let report = Report {
+        progress: &(),
+        direction: Direction::Out,
+    };
+    copy(from, to, head, &Purges::default(), &Skip::default(), report).await
 }
 
 /// Like `copy_commit`, leaving out content `purges` deleted.
@@ -161,6 +222,7 @@ async fn copy<A: Store, B: Store>(
     head: Hash,
     purges: &Purges,
     skip: &Skip,
+    report: Report<'_>,
 ) -> Result<()> {
     let mut missing: HashMap<Hash, (Bytes, Commit)> = HashMap::new();
     let mut stack = vec![head];
@@ -198,7 +260,7 @@ async fn copy<A: Store, B: Store>(
         .collect();
     while let Some(hash) = ready.pop() {
         let (bytes, commit) = &missing[&hash];
-        copy_contents(from, to, commit, &skip).await?;
+        copy_contents(from, to, commit, &skip, report).await?;
         to.put(hash, bytes.clone()).await?;
         for child in children.get(&hash).into_iter().flatten() {
             let count = waiting.get_mut(child).expect("child is missing");
@@ -216,14 +278,17 @@ async fn copy_contents<A: Store, B: Store>(
     to: &B,
     commit: &Commit,
     skip: &Skip,
+    report: Report<'_>,
 ) -> Result<()> {
     if !has_one(to, commit.tree).await? {
-        copy_map(from, to, commit.tree, Some((skip, String::new()))).await?;
+        copy_map(from, to, commit.tree, Some((skip, String::new())), report).await?;
     }
+    report.present("");
     for change in &commit.changes {
         if let Some(Entry::File { blob, .. }) = &change.entry {
             if !skip.contains(&change.path, &blob.hash) && !has_one(to, blob.hash).await? {
-                copy_blob_node(from, to, blob.hash, blob.height).await?;
+                copy_blob_node(from, to, blob.hash, blob.height, report).await?;
+                report.present(&change.path);
             }
         }
     }
@@ -241,7 +306,7 @@ async fn copy_contents<A: Store, B: Store>(
             let have = to.has(&roots).await?;
             for (root, have) in roots.into_iter().zip(have) {
                 if !have {
-                    copy_map(from, to, root, None).await?;
+                    copy_map(from, to, root, None, report).await?;
                 }
             }
             to.put(index_hash, bytes).await?;
@@ -257,6 +322,7 @@ fn copy_map<'a, A: Store, B: Store>(
     to: &'a B,
     hash: Hash,
     dirs: Option<(&'a Skip, String)>,
+    report: Report<'a>,
 ) -> BoxFut<'a, Result<()>> {
     Box::pin(async move {
         let bytes = get_verified(from, hash).await?;
@@ -264,9 +330,14 @@ fn copy_map<'a, A: Store, B: Store>(
             Node::Inner(_, children) => {
                 let hashes: Vec<Hash> = children.into_iter().map(|(_, h)| h).collect();
                 let have = to.has(&hashes).await?;
+                let listened = report.progress.wants_present(report.direction);
                 for (child, have) in hashes.into_iter().zip(have) {
-                    if !have {
-                        copy_map(from, to, child, dirs.clone()).await?;
+                    match &dirs {
+                        _ if !have => copy_map(from, to, child, dirs.clone(), report).await?,
+                        Some((_, folder)) if listened => {
+                            report_present(from, child, folder, report).await?
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -293,12 +364,14 @@ fn copy_map<'a, A: Store, B: Store>(
                     match entry {
                         _ if have => {}
                         Entry::File { blob, .. } => {
-                            copy_blob_node(from, to, blob.hash, blob.height).await?
+                            copy_blob_node(from, to, blob.hash, blob.height, report).await?
                         }
                         Entry::Dir { root } => {
-                            copy_map(from, to, root, Some((skip, format!("{path}/")))).await?
+                            let dirs = Some((skip, format!("{path}/")));
+                            copy_map(from, to, root, dirs, report).await?
                         }
                     }
+                    report.present(&path);
                 }
             }
             Node::Leaf(_) => {}
@@ -307,11 +380,36 @@ fn copy_map<'a, A: Store, B: Store>(
     })
 }
 
+/// Report every entry under the folder map node `hash` present.
+fn report_present<'a, A: Store>(
+    from: &'a A,
+    hash: Hash,
+    folder: &'a str,
+    report: Report<'a>,
+) -> BoxFut<'a, Result<()>> {
+    Box::pin(async move {
+        match postcard::from_bytes::<Node>(&get_verified(from, hash).await?)? {
+            Node::Inner(_, children) => {
+                for (_, child) in children {
+                    report_present(from, child, folder, report).await?;
+                }
+            }
+            Node::Leaf(entries) => {
+                for (name, _) in entries {
+                    report.present(&format!("{folder}{}", String::from_utf8_lossy(&name)));
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
 fn copy_blob_node<'a, A: Store, B: Store>(
     from: &'a A,
     to: &'a B,
     hash: Hash,
     height: u8,
+    report: Report<'a>,
 ) -> BoxFut<'a, Result<()>> {
     Box::pin(async move {
         let bytes = get_verified(from, hash).await?;
@@ -339,14 +437,20 @@ fn copy_blob_node<'a, A: Store, B: Store>(
                 {
                     return Err(Error::Corrupt(*chunk));
                 }
-                return to
-                    .put_node(hash, bytes, missing.into_iter().zip(chunks).collect())
-                    .await;
+                let sent = chunks.iter().map(|chunk| chunk.len() as u64).sum();
+                to.put_node(hash, bytes, missing.into_iter().zip(chunks).collect())
+                    .await?;
+                report.copied(sent);
+                return Ok(());
             }
             for child in missing {
-                copy_blob_node(from, to, child, height - 1).await?;
+                copy_blob_node(from, to, child, height - 1, report).await?;
             }
+            return to.put(hash, bytes).await;
         }
-        to.put(hash, bytes).await
+        let sent = bytes.len() as u64;
+        to.put(hash, bytes).await?;
+        report.copied(sent);
+        Ok(())
     })
 }

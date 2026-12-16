@@ -399,7 +399,7 @@ async fn a_file_or_folder_is_deleted_with_its_history_from_the_browser() {
     app.send(browse("")).await;
     eventually(async || {
         app.send(Event::Refresh).await;
-        app.state().listing.filter(|l| !l.entries.is_empty())
+        app.state().listing.filter(|l| !l.commit.is_empty())
     })
     .await;
     assert_eq!(

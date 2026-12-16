@@ -119,8 +119,7 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
     let drawing = ui.clone();
     let running = app.clone();
     glib::spawn_future_local(async move {
-        // The runtime and the icon live as long as the app draws.
-        let _keep = (runtime, icon);
+        let mut tray_status = Vec::new();
         while let Ok(first) = from_engine.recv().await {
             let mut latest = None;
             let mut next = Some(first);
@@ -132,6 +131,11 @@ fn start(app: &adw::Application) -> (Rc<Ui>, bool) {
                 next = from_engine.try_recv().ok();
             }
             if let Some(state) = latest {
+                let status = tray::status(&state);
+                if let Some(icon) = icon.clone().filter(|_| status != tray_status) {
+                    tray_status = status.clone();
+                    runtime.spawn(async move { icon.update(|icon| icon.status = status).await });
+                }
                 drawing.render(*state);
             }
         }

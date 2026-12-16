@@ -38,6 +38,7 @@ suggests = "nemo-python, python3-caja"
 assets = [
     ["target/release/archival-sync", "usr/bin/", "755"],
     ["data/dev.archival.sync.desktop", "usr/share/applications/", "644"],
+    ["data/dev.archival.sync-autostart.desktop", "etc/xdg/autostart/dev.archival.sync.desktop", "644"],
     ["data/icons/hicolor/**/*", "usr/share/icons/hicolor/", "644"],
     ["extensions/archival-sync.py", "usr/share/nautilus-python/extensions/", "644"],
     ["extensions/archival-sync.py", "usr/share/nemo-python/extensions/", "644"],

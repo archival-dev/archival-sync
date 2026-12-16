@@ -50,6 +50,17 @@ private struct FolderView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) { Banners() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let synced = state.folder?.synced, synced.syncing, let progress = synced.progress {
+                    VStack(spacing: 0) {
+                        Divider()
+                        SyncProgressView(progress: progress)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                    }
+                    .background(.bar)
+                }
+            }
         }
         .navigationTitle(state.name ?? Copy.appName)
         .navigationSubtitle(state.folder?.synced.text ?? "")

@@ -44,7 +44,7 @@ public sealed partial class SettingsWindow : Window
             return;
         }
         FoldersEmpty.Visibility = folder.Folders.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var key = string.Join('|', folder.Folders.Select(f => $"{f.Path}:{Words.Synced(f.Synced)}:{f.Synced.Error}:{f.Replaced}"));
+        var key = string.Join('|', folder.Folders.Select(f => $"{f.Path}:{Words.Synced(f.Synced)}:{f.Synced.Error}:{f.Replaced}:{f.Synced.Progress}"));
         if (key != shownFolders)
         {
             shownFolders = key;
@@ -90,6 +90,22 @@ public sealed partial class SettingsWindow : Window
             Foreground = WindowHelp.Brush(Words.Failing(summary.Synced) ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"),
         };
         text.Children.Add(status);
+        if (summary.Synced is { Syncing: true, Progress: { } progress })
+        {
+            var fraction = Words.Fraction(progress);
+            text.Children.Add(new ProgressBar
+            {
+                Maximum = 1,
+                Value = fraction ?? 0,
+                IsIndeterminate = fraction is null,
+                Margin = new Thickness(0, 4, 0, 0),
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = Words.Done(progress),
+                Foreground = WindowHelp.Brush("TextFillColorSecondaryBrush"),
+            });
+        }
         if (Words.Reason(summary.Synced) is { } reason)
         {
             text.Children.Add(new TextBlock

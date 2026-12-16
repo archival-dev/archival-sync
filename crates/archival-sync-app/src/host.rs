@@ -10,8 +10,12 @@ pub type Answer<T> = Result<T, String>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Machine,
-    /// The synced folders' paths, one to a line.
+    /// The synced folders' paths, one to a line. Each edition keeps its own list: both editions
+    /// install as the same app, and the bucket edition can't sync a hosted folder.
     Folder,
+    /// The list both editions shared before each kept its own, which the bucket edition starts
+    /// from.
+    SharedFolder,
     /// A device waiting for approval, across the trip to sign in.
     Enrollment,
 }
@@ -20,7 +24,9 @@ impl Key {
     pub fn as_str(self) -> &'static str {
         match self {
             Key::Machine => "machine",
-            Key::Folder => "folder",
+            Key::Folder if cfg!(feature = "cloud") => "folder",
+            Key::Folder => "bucket-folder",
+            Key::SharedFolder => "folder",
             Key::Enrollment => "enrollment",
         }
     }

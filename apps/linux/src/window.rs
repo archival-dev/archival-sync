@@ -8,7 +8,7 @@ use crate::{
         confirm::Confirm,
         graph::GraphView,
         label,
-        settings::{sync_reason, sync_status, Settings},
+        settings::{show_progress, sync_progress, sync_reason, sync_status, Settings},
         setup::Setup,
     },
 };
@@ -29,6 +29,7 @@ pub struct Ui {
     failed: SyncProblem,
     show_deleted: gio::SimpleAction,
     progress: gtk::ProgressBar,
+    syncing: SyncBar,
     notice: adw::Banner,
     replaced: gtk::ListBox,
     pages: gtk::Stack,
@@ -40,6 +41,67 @@ pub struct Ui {
     settings: Settings,
     /// The route to return to when the Settings window closes.
     back: Rc<RefCell<Route>>,
+}
+
+/// How far the folder shown's running sync has got, along the window's foot.
+struct SyncBar {
+    root: gtk::Box,
+    bar: gtk::ProgressBar,
+    title: gtk::Label,
+    detail: gtk::Label,
+    path: gtk::Label,
+}
+
+impl SyncBar {
+    fn new() -> Self {
+        let bar = gtk::ProgressBar::new();
+        let title = label("", &[]);
+        let detail = label("", &["numeric", "dim-label"]);
+        detail.set_hexpand(true);
+        detail.set_xalign(1.0);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        line.append(&title);
+        line.append(&detail);
+        let path = label("", &["caption", "dim-label"]);
+        path.set_xalign(0.0);
+        path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .margin_top(10)
+            .margin_bottom(10)
+            .margin_start(16)
+            .margin_end(16)
+            .visible(false)
+            .build();
+        root.append(&bar);
+        root.append(&line);
+        root.append(&path);
+        SyncBar {
+            root,
+            bar,
+            title,
+            detail,
+            path,
+        }
+    }
+
+    fn render(&self, synced: Option<&Synced>) {
+        let progress = synced
+            .filter(|synced| synced.syncing)
+            .and_then(|synced| synced.progress.as_ref());
+        self.root.set_visible(progress.is_some());
+        show_progress(&self.bar, progress);
+        let Some(progress) = progress else {
+            return;
+        };
+        let shown = sync_progress(progress);
+        self.title.set_label(&shown.title);
+        self.detail.set_label(&shown.detail);
+        self.path
+            .set_label(progress.path.as_deref().unwrap_or_default());
+        self.path.set_visible(progress.path.is_some());
+    }
 }
 
 /// The header's warning that the folder shown last failed to sync, opening why and a retry. It
@@ -98,7 +160,8 @@ impl SyncProblem {
         let (status, _) = sync_status(synced).unwrap_or_default();
         let reason = sync_reason(synced);
         self.button.set_visible(true);
-        self.button.set_tooltip_text(Some(reason.unwrap_or(&status)));
+        self.button
+            .set_tooltip_text(Some(reason.unwrap_or(&status)));
         self.title.set_label(&status);
         self.reason.set_label(reason.unwrap_or_default());
         self.reason.set_visible(reason.is_some());
@@ -197,11 +260,13 @@ impl Ui {
         pages.add_named(&browser.root, Some("browser"));
         pages.add_named(&graph.root, Some("graph"));
 
+        let syncing = SyncBar::new();
         let view = adw::ToolbarView::builder().content(&pages).build();
         view.add_top_bar(&header);
         view.add_top_bar(&progress);
         view.add_top_bar(&notice);
         view.add_top_bar(&replaced);
+        view.add_bottom_bar(&syncing.root);
 
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -244,6 +309,7 @@ impl Ui {
             failed,
             show_deleted,
             progress,
+            syncing,
             notice,
             replaced,
             pages,
@@ -339,6 +405,7 @@ impl Ui {
         let synced = folder.filter(|_| connected).map(|folder| &folder.synced);
         let (status, _) = synced.and_then(sync_status).unwrap_or_default();
         self.failed.render(synced);
+        self.syncing.render(synced);
         self.title.set_subtitle(&status);
 
         let progress = state.working.and_then(|working| working.progress);

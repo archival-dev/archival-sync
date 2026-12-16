@@ -42,11 +42,12 @@ public sealed partial class BrowserView : UserControl
         listingCommit = listing?.Commit;
         Empty.Visibility = listing is { Entries.Length: 0 } ? Visibility.Visible : Visibility.Collapsed;
         var key = listing is null ? null
-            : $"{listing.Commit}/{listing.Path}|{string.Join(',', listing.Entries.Select(e => $"{e.Name}{e.Deleted}"))}";
+            : $"{listing.Commit}/{listing.Path}|{string.Join(',', listing.Entries.Select(e => $"{e.Name}{e.Deleted}{e.Syncing}"))}";
         if (key != shown)
         {
             shown = key;
-            List.ItemsSource = listing?.Entries.Select(entry => new EntryItem(entry)).ToList();
+            var listed = listing is { Commit.Length: > 0 };
+            List.ItemsSource = listing?.Entries.Select(entry => new EntryItem(entry, listed)).ToList();
         }
     }
 

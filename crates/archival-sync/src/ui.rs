@@ -103,6 +103,8 @@ pub struct ListingEntry {
     pub size: Option<u64>,
     /// Its content was deleted with the file's history.
     pub deleted: bool,
+    /// What is on this machine here has not all reached main yet, where a synced folder says so.
+    pub syncing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -292,6 +294,7 @@ pub async fn list<S: Store>(
                 name,
                 size: size(&Some(entry)),
                 deleted: gone,
+                syncing: false,
             });
         }
     }

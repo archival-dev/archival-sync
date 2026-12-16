@@ -130,6 +130,9 @@ impl Browser {
                 .activatable(true)
                 .build();
             let (ctx, to, commit) = (self.ctx.clone(), entry.path.clone(), commit.clone());
+            if entry.syncing {
+                row.add_suffix(&label(&t("browser.syncing"), &["caption", "dim-label"]));
+            }
             match entry.size {
                 None => {
                     row.set_title(&format!("{}/", entry.name));
@@ -145,7 +148,7 @@ impl Browser {
                     row.add_suffix(&label(&format::bytes(size), &["numeric", "dim-label"]));
                     if entry.deleted {
                         row.add_suffix(&label(&t("browser.purged"), &["caption", "accent"]));
-                    } else {
+                    } else if !listing.commit.is_empty() {
                         let download = button("browser.download", &[]);
                         let (sending, path, at) = (ctx.clone(), to.clone(), listing.commit.clone());
                         download.connect_clicked(move |_| {

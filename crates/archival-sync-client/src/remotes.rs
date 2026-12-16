@@ -150,6 +150,12 @@ impl Remote {
                     hosted.map_err(|e| Error::Invalid(e.to_string()))?,
                 )))
             }
+            #[cfg(not(feature = "cloud"))]
+            Some(("hosted+http" | "hosted+https", _)) => Err(Error::Invalid(
+                "This folder syncs with the Archival Sync service. Install Archival Sync for the \
+                 hosted service to sync it; this edition syncs only with your own bucket."
+                    .into(),
+            )),
             Some((scheme, _)) => Err(Error::Invalid(format!(
                 "unsupported remote scheme {scheme}"
             ))),

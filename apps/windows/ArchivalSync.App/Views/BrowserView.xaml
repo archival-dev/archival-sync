@@ -32,9 +32,14 @@
                         </Grid.ColumnDefinitions>
                         <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" />
                         <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Border Grid.Column="2" Style="{StaticResource Pill}" Visibility="{x:Bind PurgedVisibility}">
-                            <TextBlock Text="{copy:T Key=browser.purged}" Style="{StaticResource CaptionTextBlockStyle}" />
-                        </Border>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                            <Border Style="{StaticResource Pill}" Visibility="{x:Bind PurgedVisibility}">
+                                <TextBlock Text="{copy:T Key=browser.purged}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </Border>
+                            <Border Style="{StaticResource Pill}" Visibility="{x:Bind SyncingVisibility}">
+                                <TextBlock Text="{copy:T Key=browser.syncing}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </Border>
+                        </StackPanel>
                         <TextBlock Grid.Column="3" Text="{x:Bind Size}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button Grid.Column="4" Content="{copy:T Key=browser.download}" Visibility="{x:Bind DownloadVisibility}"

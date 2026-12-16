@@ -6,7 +6,9 @@ use crate::{
     format,
 };
 use adw::prelude::*;
-use archival_sync_app::{Billing, Event, Folder, Plan, Route, State, Synced};
+use archival_sync_app::{
+    Billing, Event, Folder, Plan, Route, State, SyncPhase, SyncProgress, Synced,
+};
 use gtk::glib;
 use std::{cell::RefCell, rc::Rc};
 
@@ -15,8 +17,9 @@ pub struct Settings {
     show_main: Rc<dyn Fn()>,
     folders: adw::PreferencesGroup,
     rows: RefCell<Vec<gtk::Widget>>,
-    /// The row of each synced folder, in the order of the state's folders.
-    synced: RefCell<Vec<adw::ActionRow>>,
+    /// The row of each synced folder and its sync's progress, in the order of the state's
+    /// folders.
+    synced: RefCell<Vec<(adw::ActionRow, gtk::ProgressBar)>>,
     badges: adw::PreferencesGroup,
     plan: adw::PreferencesGroup,
     plan_name: adw::ActionRow,
@@ -31,12 +34,67 @@ pub fn sync_status(synced: &Synced) -> Option<(String, bool)> {
     if synced.removed {
         Some((t("nav.removed"), true))
     } else if synced.syncing {
-        Some((t("nav.syncing"), false))
+        let doing = synced
+            .progress
+            .as_ref()
+            .map(|progress| sync_progress(progress).title);
+        Some((doing.unwrap_or_else(|| t("nav.syncing")), false))
     } else if synced.error.is_some() {
         Some((t("nav.sync-failed"), true))
     } else {
         let at = format::time(synced.at_ms?);
         Some((tv("nav.synced", &[("time", &at)]), false))
+    }
+}
+
+pub struct Shown {
+    pub title: String,
+    /// How much is done, of how much.
+    pub detail: String,
+    /// 0 to 1, where there is a total to measure against.
+    pub fraction: Option<f64>,
+}
+
+pub fn sync_progress(progress: &SyncProgress) -> Shown {
+    let title = t(match progress.phase {
+        SyncPhase::Reading => "sync.reading",
+        SyncPhase::Uploading => "sync.uploading",
+        SyncPhase::Downloading => "sync.downloading",
+        SyncPhase::Writing => "sync.writing",
+    });
+    let done = format::bytes(progress.bytes);
+    let mut parts = Vec::new();
+    match progress.total_bytes {
+        Some(total) => parts.push(tv(
+            "sync.bytes",
+            &[("done", &done), ("total", &format::bytes(total))],
+        )),
+        None if progress.bytes > 0 => parts.push(tv("sync.bytes-so-far", &[("done", &done)])),
+        None => {}
+    }
+    if let Some(total) = progress.total_files {
+        let (files, total) = (progress.files.to_string(), total.to_string());
+        parts.push(tv("sync.files", &[("done", &files), ("total", &total)]));
+    }
+    let fraction = match (progress.total_bytes, progress.total_files) {
+        (Some(total), _) if total > 0 => Some(progress.bytes as f64 / total as f64),
+        (_, Some(total)) if total > 0 => Some(progress.files as f64 / total as f64),
+        _ => None,
+    };
+    Shown {
+        title,
+        detail: parts.join(" · "),
+        fraction: fraction.map(|fraction| fraction.min(1.0)),
+    }
+}
+
+/// Shows how far `progress` has got on `bar`, or that it is busy where that is not known.
+pub fn show_progress(bar: &gtk::ProgressBar, progress: Option<&SyncProgress>) {
+    bar.set_visible(progress.is_some());
+    match progress.map(sync_progress).and_then(|shown| shown.fraction) {
+        Some(fraction) => bar.set_fraction(fraction),
+        None if progress.is_some() => bar.pulse(),
+        None => {}
     }
 }
 
@@ -146,6 +204,12 @@ impl Settings {
                 sending.send(Event::ShowFolder { path: path.clone() });
                 show_main();
             });
+            let progress = gtk::ProgressBar::builder()
+                .valign(gtk::Align::Center)
+                .width_request(120)
+                .visible(false)
+                .build();
+            row.add_suffix(&progress);
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             let remove = button("settings.folders.remove", &["destructive-action"]);
             let (sending, path) = (ctx.clone(), summary.path.clone());
@@ -154,7 +218,7 @@ impl Settings {
             row.add_suffix(&remove);
             self.folders.add(&row);
             rows.push(row.clone().upcast());
-            synced.push(row);
+            synced.push((row, progress));
         }
         let add = adw::ActionRow::builder()
             .title(t("settings.folders.add"))
@@ -168,8 +232,17 @@ impl Settings {
     }
 
     fn fill_statuses(&self, folder: &Folder) {
-        for (summary, row) in folder.folders.iter().zip(self.synced.borrow().iter()) {
+        for (summary, (row, bar)) in folder.folders.iter().zip(self.synced.borrow().iter()) {
             let (mut status, failed) = sync_status(&summary.synced).unwrap_or_default();
+            let progress = summary
+                .synced
+                .progress
+                .as_ref()
+                .filter(|_| summary.synced.syncing);
+            if let Some(progress) = progress {
+                status = [status, sync_progress(progress).detail].join(" · ");
+            }
+            show_progress(bar, progress);
             if summary.replaced > 0 {
                 let count = summary.replaced.to_string();
                 let replaced = tv("settings.folders.replaced", &[("count", &count)]);

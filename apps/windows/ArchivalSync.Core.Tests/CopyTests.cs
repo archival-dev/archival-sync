@@ -31,17 +31,17 @@ public class CopyTests
     [Fact]
     public void A_retry_shows_as_syncing_and_keeps_why_the_last_sync_failed()
     {
-        var failed = new Synced(false, 1, "access denied", false);
+        var failed = new Synced(false, 1, "access denied", false, null);
         Assert.Equal("Sync failed", Words.Synced(failed));
         Assert.True(Words.Failing(failed));
 
-        var retrying = new Synced(true, 1, "access denied", false);
+        var retrying = new Synced(true, 1, "access denied", false, null);
         Assert.Equal("Syncing…", Words.Synced(retrying));
         Assert.False(Words.Failing(retrying));
         Assert.True(Words.Failed(retrying));
         Assert.Equal("access denied", Words.Reason(retrying));
 
-        Assert.Null(Words.Reason(new Synced(false, 1, "forbidden", true)));
+        Assert.Null(Words.Reason(new Synced(false, 1, "forbidden", true, null)));
     }
 
     [Fact]
@@ -115,5 +115,18 @@ public class CopyTests
         Assert.NotEmpty(used);
         Assert.Contains("nav.activity", used);
         Assert.Equal([], used.Distinct().Where(key => !Copy.Has(key)));
+    }
+
+    [Fact]
+    public void A_sync_in_progress_says_what_it_is_doing_and_how_far_it_has_got()
+    {
+        var progress = new SyncProgress(SyncPhase.Uploading, 500_000_000, 2_000_000_000, 1_200, 83_080, "Artist/Album/01.flac");
+        var syncing = new Synced(true, null, null, false, progress);
+        Assert.Equal("Uploading…", Words.Synced(syncing));
+        Assert.Equal(0.25, Words.Fraction(progress));
+        Assert.Contains("of", Words.Done(progress));
+
+        var downloading = new SyncProgress(SyncPhase.Downloading, 10, null, 0, null, null);
+        Assert.Null(Words.Fraction(downloading));
     }
 }

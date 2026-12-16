@@ -4,12 +4,14 @@
 pub mod busy;
 pub mod folder;
 mod locations;
+mod progress;
 #[cfg(feature = "cloud")]
 pub use archival_sync_hosted as hosted;
 mod remotes;
 mod scan;
 mod state;
 
+pub use progress::{Phase, Progress};
 pub use remotes::{Credentials, LocalCredentials, Remote, S3Access};
 pub use state::FileRow;
 
@@ -21,7 +23,7 @@ use archival_sync::{
     merge::{self, Author},
     purge::{self, Purges},
     store::get_ref,
-    sync::{sync, SyncReport},
+    sync::{sync_reporting, SyncReport},
     tree, BlobRef, Change, Commit, CommitKind, Entry, Hash, Hlc, RefName, RevId, SessionId, Store,
 };
 use archival_sync_fs::FsStore;
@@ -208,6 +210,7 @@ pub struct Client<R> {
     options: Options,
     /// Paths the last `apply_main` held back for `Deferred::Open` or `Deferred::ActiveSession`.
     held: Mutex<BTreeSet<String>>,
+    progress: progress::Tracker,
 }
 
 impl<R: Store> Client<R> {
@@ -222,7 +225,13 @@ impl<R: Store> Client<R> {
             state: Mutex::new(state),
             options,
             held: Mutex::default(),
+            progress: progress::Tracker::default(),
         })
+    }
+
+    /// How far the running sync has got; `None` between syncs and while it has nothing to show.
+    pub fn progress(&self) -> Option<Progress> {
+        self.progress.get()
     }
 
     pub fn root(&self) -> &Path {
@@ -334,22 +343,32 @@ impl<R: Store> Client<R> {
         let rows = self.files()?;
         let pins = self.pins()?;
 
+        let unrecorded: Vec<(&String, &Stat)> = (on_disk.iter())
+            .filter(|(path, stat)| {
+                let recorded = (rows.get(*path))
+                    .is_some_and(|r| r.size == stat.size && r.mtime_ns == stat.mtime_ns);
+                !recorded && now_ns - stat.mtime_ns >= settle_ns
+            })
+            .collect();
+        let total = unrecorded.iter().map(|(_, stat)| stat.size).sum();
+        self.progress
+            .start(Phase::Reading, unrecorded.len() as u64, total);
+
         let mut changes = Vec::new();
         let mut written: Vec<(String, Stat, Entry)> = Vec::new();
         let mut touched = Vec::new();
-        for (path, stat) in &on_disk {
+        for (path, stat) in unrecorded {
             let row = rows.get(path);
-            if row.is_some_and(|r| r.size == stat.size && r.mtime_ns == stat.mtime_ns) {
-                continue;
-            }
-            if now_ns - stat.mtime_ns < settle_ns {
-                continue;
-            }
             let absolute = self.root.join(path);
-            let Ok(file) = fs::File::open(&absolute) else {
+            self.progress.at(path);
+            let read = match fs::File::open(&absolute) {
+                Ok(file) => Some(blob::write(&self.local, file).await?),
+                Err(_) => None,
+            };
+            self.progress.file(stat.size);
+            let Some((blob, stats)) = read else {
                 continue;
             };
-            let (blob, stats) = blob::write(&self.local, file).await?;
             if scan::stat(&absolute)? != Some(*stat) {
                 continue;
             }
@@ -429,16 +448,31 @@ impl<R: Store> Client<R> {
 
     /// Capture local edits, exchange commits with the remote, merge, and apply main to the folder.
     pub async fn sync(&self) -> Result<Summary> {
+        let synced = self.sync_reporting().await;
+        self.progress.finish();
+        synced
+    }
+
+    async fn sync_reporting(&self) -> Result<Summary> {
         let captured = self.capture().await?;
-        let mut conflicts = sync(&self.local, &self.remote).await?.conflicts;
+        let rows = self.files()?;
+        let unsent = (self.unpushed()?.into_iter())
+            .map(|path| {
+                let size = rows.get(&path).map_or(0, |row| row.size);
+                (path, size)
+            })
+            .collect();
+        self.progress.start_sync(unsent);
+        let sync = || sync_reporting(&self.local, &self.remote, &self.progress);
+        let mut conflicts = sync().await?.conflicts;
         merge::merge_settled(&self.local).await?;
         let SyncReport {
             conflicts: more, ..
-        } = sync(&self.local, &self.remote).await?;
+        } = sync().await?;
         conflicts.extend(more);
         purge::settle(&self.local, &self.remote).await?;
         if purge::tidy(&self.local, &self.author(now_ms())?).await? {
-            conflicts.extend(sync(&self.local, &self.remote).await?.conflicts);
+            conflicts.extend(sync().await?.conflicts);
         }
         if !conflicts.contains(&RefName::machine(&self.identity()?.machine)) {
             self.state(|s| s.set("unpushed", &BTreeSet::<String>::new()))?;
@@ -515,7 +549,18 @@ impl<R: Store> Client<R> {
         let mut applied = Vec::new();
         let mut replaced = Vec::new();
         let mut held = BTreeSet::new();
-        for (path, _, theirs) in tree::diff(&self.local, Some(mine), Some(main.tree), "").await? {
+        let diff = tree::diff(&self.local, Some(mine), Some(main.tree), "").await?;
+        let size = |entry: &Option<Entry>| match entry {
+            Some(Entry::File { blob, .. }) => blob.size,
+            _ => 0,
+        };
+        let total = diff.iter().map(|(_, _, theirs)| size(theirs)).sum();
+        if !diff.is_empty() {
+            self.progress
+                .start(Phase::Writing, diff.len() as u64, total);
+        }
+        for (path, _, theirs) in diff {
+            self.progress.file(size(&theirs));
             let absolute = self.root.join(&path);
             let row = rows.get(&path);
             let on_disk = scan::stat(&absolute)?;
@@ -570,6 +615,7 @@ impl<R: Store> Client<R> {
             let rev = index.head(&self.local, &path).await?.map(|h| h.rev);
             match &theirs {
                 Some(Entry::File { blob, mode }) => {
+                    self.progress.at(&path);
                     let stat = self.write_file(&path, blob, *mode).await?;
                     let entry = Entry::File {
                         blob: *blob,

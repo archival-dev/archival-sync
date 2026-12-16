@@ -255,7 +255,12 @@ impl<H: Host> App<H> {
                     self.update(|state| state.sessions = Some(sessions));
                 }
                 Route::Browser { commit, path } => {
-                    let listing = source.list(commit.as_deref(), path, deleted).await?;
+                    #[allow(unused_mut)]
+                    let mut listing = source.list(commit.as_deref(), path, deleted).await?;
+                    #[cfg(feature = "folder")]
+                    if commit.is_none() {
+                        self.mark_syncing(&mut listing);
+                    }
                     self.update(|state| state.listing = Some(listing));
                 }
                 Route::Graph { path, .. } => {

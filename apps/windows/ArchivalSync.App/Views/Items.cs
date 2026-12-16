@@ -40,7 +40,7 @@ public sealed partial class ActivityTemplates : DataTemplateSelector
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
-public sealed class EntryItem(ListingEntry entry)
+public sealed class EntryItem(ListingEntry entry, bool listed)
 {
     public ListingEntry Entry { get; } = entry;
     public string Name { get; } = entry.Name;
@@ -48,8 +48,9 @@ public sealed class EntryItem(ListingEntry entry)
     public string Glyph { get; } = entry.Size is null ? "" : "";
     public string Size { get; } = entry.Size is { } size ? Format.Bytes(size) : "";
     public Visibility DownloadVisibility { get; } =
-        entry.Size is null || entry.Deleted ? Visibility.Collapsed : Visibility.Visible;
+        entry.Size is null || entry.Deleted || !listed ? Visibility.Collapsed : Visibility.Visible;
     public Visibility PurgedVisibility { get; } = entry.Deleted ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SyncingVisibility { get; } = entry.Syncing ? Visibility.Visible : Visibility.Collapsed;
 }
 
 public sealed class HistoryRowItem(State state, Graph graph, GraphRow row)

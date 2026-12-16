@@ -193,3 +193,48 @@ async fn folders_sync_through_a_bucket_with_the_credentials_stored_in_them() {
         .unwrap();
     assert!(!old.packs().await.unwrap(), "a folder machines already use");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_not_synced_yet_are_listed_as_syncing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, studio) = (dir.path().join("remote"), dir.path().join("studio"));
+    fs::create_dir_all(studio.join("stems")).unwrap();
+    member(&studio, &remote, "studio");
+    fs::write(studio.join("stems/kick.wav"), b"kick").unwrap();
+    fs::write(studio.join("mix.wav"), b"mixdown").unwrap();
+    let folder = Folder::open(&studio, &NoCredentials).unwrap();
+
+    let listed = |path: &'static str| {
+        let folder = &folder;
+        async move {
+            let listing = folder
+                .list(None, path, archival_sync::ui::Deleted::Hide)
+                .await;
+            let entries = listing.unwrap().entries.into_iter();
+            entries
+                .map(|e| (e.path, e.size, e.syncing))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(
+        listed("").await,
+        [
+            ("stems".into(), None, true),
+            ("mix.wav".into(), Some(7), true)
+        ]
+    );
+    assert_eq!(
+        listed("stems").await,
+        [("stems/kick.wav".into(), Some(4), true)]
+    );
+}
+
+#[cfg(not(feature = "cloud"))]
+#[test]
+fn the_bucket_edition_says_a_hosted_folder_needs_the_hosted_edition() {
+    let Err(Error::Invalid(said)) = Remote::open("hosted+https://sync.example/f1", &NoCredentials)
+    else {
+        panic!("a hosted folder opened without the cloud feature");
+    };
+    assert!(said.contains("hosted service"), "{said}");
+}

@@ -2,8 +2,8 @@
 //! read from the local store.
 
 use crate::{
-    locations::StoredLocations, remote, Client, Credentials, Options, Remote, Result, Summary,
-    STATE_DIR,
+    locations::StoredLocations, remote, scan, Client, Credentials, Options, Remote, Result,
+    Summary, STATE_DIR,
 };
 use archival_sync::{ui, Hash, RefName, RevId, Store};
 use notify::{RecursiveMode, Watcher};
@@ -162,21 +162,50 @@ impl Folder {
         }
     }
 
-    /// The folder at `commit`, or at main.
+    /// The folder at `commit`, or at main along with what is in the folder on disk but not on
+    /// main yet.
     pub async fn list(
         &self,
         commit: Option<Hash>,
         path: &str,
         deleted: ui::Deleted,
     ) -> Result<ui::Listing> {
-        match commit.or(self.main().await?) {
-            Some(commit) => Ok(ui::list(self.client.local(), commit, path, deleted).await?),
-            None => Ok(ui::Listing {
+        let mut listing = match commit.or(self.main().await?) {
+            Some(commit) => ui::list(self.client.local(), commit, path, deleted).await?,
+            None => ui::Listing {
                 commit: String::new(),
-                path: path.to_string(),
+                path: path.trim_matches('/').to_string(),
                 entries: Vec::new(),
-            }),
+            },
+        };
+        if commit.is_none() {
+            let dir = (listing.path.split('/').filter(|name| !name.is_empty()))
+                .fold(self.client.root().to_path_buf(), |dir, name| dir.join(name));
+            for (name, size) in scan::children(&dir)? {
+                if listing.entries.iter().any(|entry| entry.name == name) {
+                    continue;
+                }
+                let path = match listing.path.as_str() {
+                    "" => name.clone(),
+                    folder => format!("{folder}/{name}"),
+                };
+                listing.entries.push(ui::ListingEntry {
+                    name,
+                    path,
+                    size,
+                    deleted: false,
+                    syncing: true,
+                });
+            }
+            (listing.entries)
+                .sort_by(|a, b| (a.size.is_some(), &a.name).cmp(&(b.size.is_some(), &b.name)));
         }
+        Ok(listing)
+    }
+
+    /// How far the running sync has got.
+    pub fn progress(&self) -> Option<crate::Progress> {
+        self.client.progress()
     }
 
     pub async fn graph(&self, path: &str, deleted: ui::Deleted) -> Result<ui::Graph> {

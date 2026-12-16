@@ -38,7 +38,7 @@ extension AppState {
 extension Synced {
     var text: String? {
         if removed { return Copy.navRemoved }
-        if syncing { return Copy.navSyncing }
+        if syncing { return progress?.title ?? Copy.navSyncing }
         if error != nil { return Copy.navSyncFailed }
         return atMs.map { Copy.navSynced(time: Format.time($0)) }
     }
@@ -51,6 +51,37 @@ extension Synced {
 
     /// Why the last sync failed; being removed is its own explanation.
     var reason: String? { removed ? nil : error }
+}
+
+extension SyncProgress {
+    var title: String {
+        switch phase {
+        case .reading: Copy.syncReading
+        case .uploading: Copy.syncUploading
+        case .downloading: Copy.syncDownloading
+        case .writing: Copy.syncWriting
+        }
+    }
+
+    /// 0 to 1, where there is a total to measure against.
+    var fraction: Double? {
+        if let total = totalBytes, total > 0 { return min(1, Double(bytes) / Double(total)) }
+        if let total = totalFiles, total > 0 { return min(1, Double(files) / Double(total)) }
+        return nil
+    }
+
+    var detail: String {
+        var parts: [String] = []
+        if let total = totalBytes {
+            parts.append(Copy.syncBytes(done: Format.bytes(bytes), total: Format.bytes(total)))
+        } else if bytes > 0 {
+            parts.append(Copy.syncBytesSoFar(done: Format.bytes(bytes)))
+        }
+        if let total = totalFiles {
+            parts.append(Copy.syncFiles(done: files.formatted(), total: total.formatted()))
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
 extension Kind {

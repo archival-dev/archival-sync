@@ -13,7 +13,7 @@ public static class Words
     /// <summary>How a synced folder last synced, or that it is syncing now; empty before it has.</summary>
     public static string Synced(Synced synced) =>
         synced.Removed ? Copy.T("nav.removed")
-        : synced.Syncing ? Copy.T("nav.syncing")
+        : synced.Syncing ? (synced.Progress is { } progress ? Phase(progress) : Copy.T("nav.syncing"))
         : synced.Error is not null ? Copy.T("nav.sync-failed")
         : synced.AtMs is { } at ? Copy.T("nav.synced", ("time", Format.Time(at)))
         : "";
@@ -26,6 +26,36 @@ public static class Words
 
     /// <summary>Why a folder's last sync failed; being removed is its own explanation.</summary>
     public static string? Reason(Synced synced) => synced.Removed ? null : synced.Error;
+
+    /// <summary>What a running sync is doing.</summary>
+    public static string Phase(SyncProgress progress) =>
+        Copy.T($"sync.{Copy.Kebab(progress.Phase.ToString())}");
+
+    /// <summary>How much a running sync has done, of how much.</summary>
+    public static string Done(SyncProgress progress)
+    {
+        var parts = new List<string>();
+        var done = Format.Bytes(progress.Bytes);
+        if (progress.TotalBytes is { } bytes)
+        {
+            parts.Add(Copy.T("sync.bytes", ("done", done), ("total", Format.Bytes(bytes))));
+        }
+        else if (progress.Bytes > 0)
+        {
+            parts.Add(Copy.T("sync.bytes-so-far", ("done", done)));
+        }
+        if (progress.TotalFiles is { } files)
+        {
+            parts.Add(Copy.T("sync.files", ("done", progress.Files.ToString("N0")), ("total", files.ToString("N0"))));
+        }
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>How far along a running sync is, from 0 to 1, where there is a total to measure against.</summary>
+    public static double? Fraction(SyncProgress progress) =>
+        progress.TotalBytes is > 0 and var bytes ? Math.Min(1, (double)progress.Bytes / bytes.Value)
+        : progress.TotalFiles is > 0 and var files ? Math.Min(1, (double)progress.Files / files.Value)
+        : null;
 
     public static string Replaced(Replaced replaced)
     {

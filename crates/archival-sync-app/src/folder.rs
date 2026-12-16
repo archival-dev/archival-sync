@@ -3,21 +3,34 @@
 
 use crate::{
     host::Answer, platform, source::Source, text, App, Bucket, Confirmation, Connection, Event,
-    FileStatus, Folder, FolderSummary, Host, Key, NoticeKind, Replaced, Route, Synced,
+    FileStatus, Folder, FolderSummary, Host, Key, NoticeKind, Replaced, Route, SyncPhase,
+    SyncProgress, Synced,
 };
-use archival_sync::Store;
+use archival_sync::{ui, Store};
 #[cfg(feature = "cloud")]
 use archival_sync_client::set_device_token;
 use archival_sync_client::{
     folder::{Folder as SyncedFolder, Watched},
-    init, set_remote, set_s3_access, Credentials, Identity, LocalCredentials, Remote, S3Access,
-    Status,
+    init, set_remote, set_s3_access, Credentials, Identity, LocalCredentials, Phase, Progress,
+    Remote, S3Access, Status,
 };
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc},
 };
+
+/// How often a running sync's progress is shown.
+const PROGRESS_TICK: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A task that stops when this is dropped.
+struct Ticker(tokio::task::JoinHandle<()>);
+
+impl Drop for Ticker {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
 
 #[cfg(feature = "cloud")]
 const ENROLLMENT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
@@ -131,6 +144,22 @@ fn roll_up(files: BTreeMap<String, Status>, failed: bool) -> BTreeMap<String, Fi
     paths
 }
 
+fn progress_shown(progress: Progress) -> SyncProgress {
+    SyncProgress {
+        phase: match progress.phase {
+            Phase::Reading => SyncPhase::Reading,
+            Phase::Uploading => SyncPhase::Uploading,
+            Phase::Downloading => SyncPhase::Downloading,
+            Phase::Writing => SyncPhase::Writing,
+        },
+        bytes: progress.bytes,
+        total_bytes: progress.total_bytes,
+        files: progress.files,
+        total_files: progress.total_files,
+        path: progress.path,
+    }
+}
+
 fn replaced_shown(replaced: archival_sync_client::Replaced) -> Replaced {
     use archival_sync::{ui::Kind, CommitKind};
     Replaced {
@@ -169,9 +198,13 @@ impl<H: Host> App<H> {
                 ..Folder::default()
             })
         });
-        let remembered = self.host.recall(Key::Folder).unwrap_or_default();
+        let shared = || (!cfg!(feature = "cloud")).then(|| self.host.recall(Key::SharedFolder));
+        let remembered = (self.host.recall(Key::Folder))
+            .or_else(|| shared().flatten())
+            .unwrap_or_default();
         for path in remembered.lines().filter(|line| !line.trim().is_empty()) {
             if let Err(error) = self.keep(Path::new(path.trim())) {
+                self.fail(NoticeKind::ConnectFailed, &error);
                 let failed = FolderSummary {
                     path: path.trim().to_string(),
                     synced: Synced {
@@ -396,6 +429,7 @@ impl<H: Host> App<H> {
                 at_ms: Some(platform::now_ms()),
                 error,
                 removed,
+                progress: None,
             };
             let path = shown(root);
             let mut is_shown = false;
@@ -415,6 +449,36 @@ impl<H: Host> App<H> {
             }
         }
         self.restatus_folder(root);
+    }
+
+    /// How far the folder at `root`'s running sync has got.
+    fn progressed(&self, root: &Path, progress: Option<SyncProgress>) {
+        let path = shown(root);
+        self.folder(|folder| {
+            if let Some(summary) = folder.folders.iter_mut().find(|f| f.path == path) {
+                if summary.synced.syncing {
+                    summary.synced.progress = progress.clone();
+                }
+            }
+            if folder.path.as_deref() == Some(&path) && folder.synced.syncing {
+                folder.synced.progress = progress;
+            }
+        });
+    }
+
+    /// Marks what in `listing`, of the folder shown as of main, has not all reached main yet.
+    pub(crate) fn mark_syncing(&self, listing: &mut ui::Listing) {
+        let Some(shown) = self.state().folder.and_then(|folder| folder.path) else {
+            return;
+        };
+        let folders = self.folders.lock().unwrap();
+        let Some(kept) = folders.iter().find(|kept| self::shown(&kept.root) == shown) else {
+            return;
+        };
+        for entry in &mut listing.entries {
+            let status = kept.statuses.get(&entry.path);
+            entry.syncing |= status.is_some_and(|s| *s >= FileStatus::Syncing);
+        }
     }
 
     fn syncing(&self, root: &Path) {
@@ -446,15 +510,32 @@ impl<H: Host> App<H> {
                     app.watched(&watched, synced);
                 }
             };
+            let tick = || {
+                let (app, folder, root) = (app.clone(), watching.clone(), watched.clone());
+                Ticker(tokio::spawn(async move {
+                    loop {
+                        tokio::time::sleep(PROGRESS_TICK).await;
+                        let Some(app) = app.upgrade() else {
+                            return;
+                        };
+                        app.progressed(&root, folder.progress().map(progress_shown));
+                    }
+                }))
+            };
+            let mut ticking = None;
             let stopped = watching
                 .watch(|event| match event {
                     Watched::Syncing => {
                         if let Some(app) = app.upgrade() {
                             app.syncing(&watched);
                         }
+                        ticking = Some(tick());
                     }
                     Watched::Changed => report(None),
-                    Watched::Synced(synced) => report(Some(synced.as_ref().err().map(text))),
+                    Watched::Synced(synced) => {
+                        ticking = None;
+                        report(Some(synced.as_ref().err().map(text)))
+                    }
                     Watched::Checked => report(Some(None)),
                 })
                 .await;
