@@ -20,6 +20,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
+    time::Duration,
 };
 use web_time::{SystemTime, UNIX_EPOCH};
 
@@ -30,6 +31,8 @@ const PACK_READ_BYTES: u64 = 16 << 20;
 const RUNS_HEADER_BYTES: usize = 1500;
 const RUNS_HEADER: header::HeaderName = header::HeaderName::from_static("x-amz-meta-packs");
 const SIDECAR: &str = "sidecar";
+const ATTEMPTS: u32 = 5;
+const FIRST_RETRY: Duration = Duration::from_millis(250);
 
 /// Where a pack holds a data chunk.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,6 +150,19 @@ fn unreached(error: &reqwest::Error) -> bool {
     return error.is_connect() || error.is_timeout();
     #[cfg(target_arch = "wasm32")]
     return error.is_request();
+}
+
+/// S3 and R2 ask clients to retry these.
+fn transient(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 429 | 500 | 502 | 503 | 504)
+}
+
+fn jittered(wait: Duration) -> Duration {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let half = wait / 2;
+    half + Duration::from_nanos(u64::from(nanos) % half.as_nanos().max(1) as u64)
 }
 
 fn store_error(context: &str, error: impl std::fmt::Display) -> Error {
@@ -541,6 +557,28 @@ impl S3Store {
     }
 
     async fn send(
+        &self,
+        method: Method,
+        key: &str,
+        query: &[(&str, &str)],
+        extra: &[(header::HeaderName, String)],
+        body: Bytes,
+    ) -> Result<Response> {
+        let mut wait = FIRST_RETRY;
+        for _ in 1..ATTEMPTS {
+            let response = self
+                .send_once(method.clone(), key, query, extra, body.clone())
+                .await?;
+            if !transient(response.status()) {
+                return Ok(response);
+            }
+            futures_timer::Delay::new(jittered(wait)).await;
+            wait *= 2;
+        }
+        self.send_once(method, key, query, extra, body).await
+    }
+
+    async fn send_once(
         &self,
         method: Method,
         key: &str,
