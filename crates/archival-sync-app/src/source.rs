@@ -76,6 +76,13 @@ impl Source {
         }
     }
 
+    /// What is in a synced folder on disk, before main is read.
+    #[cfg(feature = "folder")]
+    pub(crate) async fn on_disk(&self, path: &str) -> Answer<ui::Listing> {
+        let Source::Folder(folder) = self;
+        folder.on_disk(path).await.map_err(text)
+    }
+
     pub(crate) async fn graph(&self, path: &str, deleted: ui::Deleted) -> Answer<ui::Graph> {
         match self {
             #[cfg(feature = "folder")]

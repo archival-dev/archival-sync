@@ -105,6 +105,31 @@ fn rev_key(path: &str, hlc: Hlc, rev: RevId) -> Vec<u8> {
     key
 }
 
+/// Revisions of one file in the `revs` map at `revs`, oldest first.
+pub(crate) async fn revisions_in<S: Store>(
+    store: &S,
+    revs: Hash,
+    path: &str,
+) -> Result<Vec<RevRecord>> {
+    let mut prefix = path.as_bytes().to_vec();
+    prefix.push(0);
+    scan(store, revs, &prefix).await
+}
+
+/// The path a key into `revs` is for.
+pub(crate) fn rev_key_path(key: &[u8]) -> Option<&str> {
+    let end = key.iter().position(|b| *b == 0)?;
+    std::str::from_utf8(&key[..end]).ok()
+}
+
+async fn scan<S: Store>(store: &S, revs: Hash, prefix: &[u8]) -> Result<Vec<RevRecord>> {
+    map::prefix(store, revs, prefix)
+        .await?
+        .iter()
+        .map(|(_, v)| dec(v))
+        .collect()
+}
+
 fn session_key(session: SessionId) -> Vec<u8> {
     session.0.to_be_bytes().to_vec()
 }
@@ -137,9 +162,7 @@ impl Index {
 
     /// Revisions of one file, oldest first.
     pub async fn revisions<S: Store>(&self, store: &S, path: &str) -> Result<Vec<RevRecord>> {
-        let mut prefix = path.as_bytes().to_vec();
-        prefix.push(0);
-        self.scan(store, &prefix).await
+        revisions_in(store, self.revs, path).await
     }
 
     /// Revisions of every file under a folder (`""` for the root), ordered by path then time.
@@ -158,11 +181,7 @@ impl Index {
     }
 
     async fn scan<S: Store>(&self, store: &S, prefix: &[u8]) -> Result<Vec<RevRecord>> {
-        map::prefix(store, self.revs, prefix)
-            .await?
-            .iter()
-            .map(|(_, v)| dec(v))
-            .collect()
+        scan(store, self.revs, prefix).await
     }
 
     pub async fn revision<S: Store>(
@@ -200,8 +219,28 @@ impl Index {
         store: &S,
         session: SessionId,
     ) -> Result<Vec<RevRecord>> {
-        let mut out = Vec::new();
-        for (_, rev_key) in map::prefix(store, self.session_revs, &session_key(session)).await? {
+        let keys = map::prefix(store, self.session_revs, &session_key(session)).await?;
+        self.records(store, keys).await
+    }
+
+    /// The `n` newest revisions authored in one session, oldest first.
+    pub async fn latest_session_changes<S: Store>(
+        &self,
+        store: &S,
+        session: SessionId,
+        n: usize,
+    ) -> Result<Vec<RevRecord>> {
+        let keys = map::last(store, self.session_revs, &session_key(session), n).await?;
+        self.records(store, keys).await
+    }
+
+    async fn records<S: Store>(
+        &self,
+        store: &S,
+        keys: Vec<(map::Key, map::Value)>,
+    ) -> Result<Vec<RevRecord>> {
+        let mut out = Vec::with_capacity(keys.len());
+        for (_, rev_key) in keys {
             if let Some(bytes) = map::get(store, self.revs, &rev_key).await? {
                 out.push(dec(&bytes)?);
             }

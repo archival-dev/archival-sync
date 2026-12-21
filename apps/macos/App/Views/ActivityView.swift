@@ -24,6 +24,10 @@ struct ActivityView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            if session.earlier > 0 {
+                                Text(Copy.activitySessionEarlier(count: Int(session.earlier)))
+                                    .foregroundStyle(.tertiary)
+                            }
                         } header: {
                             header(session)
                         }
@@ -31,6 +35,8 @@ struct ActivityView: View {
                 }
                 .listStyle(.inset)
             }
+        } else {
+            Loading(title: Copy.activityLoading, systemImage: "clock")
         }
     }
 
@@ -40,7 +46,7 @@ struct ActivityView: View {
             Text(session.user)
             Text(Format.span(session.firstMs, session.lastMs))
             Spacer()
-            Text(Copy.activitySessionChanges(count: session.changes.count))
+            Text(Copy.activitySessionChanges(count: Int(session.changeCount)))
             Text(Copy.activitySessionAdded(size: Format.bytes(session.newBytes)))
         }
         .lineLimit(1)

@@ -236,20 +236,71 @@ pub async fn range<S: Store>(
     Ok(out)
 }
 
-pub async fn prefix<S: Store>(store: &S, root: Hash, prefix: &[u8]) -> Result<Vec<(Key, Value)>> {
+/// The first key past every key that starts with `prefix`, `None` if there is none.
+fn past(prefix: &[u8]) -> Option<Key> {
     let mut end = prefix.to_vec();
     while let Some(last) = end.pop() {
         if last < 0xff {
             end.push(last + 1);
-            break;
+            return Some(end);
         }
     }
-    let end = if end.is_empty() {
-        None
-    } else {
-        Some(end.as_slice())
-    };
-    range(store, root, prefix, end).await
+    None
+}
+
+pub async fn prefix<S: Store>(store: &S, root: Hash, prefix: &[u8]) -> Result<Vec<(Key, Value)>> {
+    range(store, root, prefix, past(prefix).as_deref()).await
+}
+
+/// The last `n` entries whose keys start with `prefix`, in key order, reading only the nodes
+/// that hold them.
+pub async fn last<S: Store>(
+    store: &S,
+    root: Hash,
+    prefix: &[u8],
+    n: usize,
+) -> Result<Vec<(Key, Value)>> {
+    let mut out = Vec::new();
+    collect_last(store, root, prefix, past(prefix).as_deref(), n, &mut out).await?;
+    out.reverse();
+    Ok(out)
+}
+
+fn collect_last<'a, S: Store>(
+    store: &'a S,
+    hash: Hash,
+    start: &'a [u8],
+    end: Option<&'a [u8]>,
+    n: usize,
+    out: &'a mut Vec<(Key, Value)>,
+) -> BoxFut<'a, Result<()>> {
+    Box::pin(async move {
+        let past_end = |key: &[u8]| end.is_some_and(|e| key >= e);
+        match get_obj::<_, Node>(store, hash).await? {
+            Node::Leaf(entries) => {
+                for (key, value) in entries.into_iter().rev() {
+                    if out.len() == n || key.as_slice() < start {
+                        break;
+                    }
+                    if !past_end(&key) {
+                        out.push((key, value));
+                    }
+                }
+            }
+            Node::Inner(_, children) => {
+                for (i, (last_key, child)) in children.iter().enumerate().rev() {
+                    if out.len() == n || last_key.as_slice() < start {
+                        break;
+                    }
+                    if i > 0 && past_end(&children[i - 1].0) {
+                        continue;
+                    }
+                    collect_last(store, *child, start, end, n, &mut *out).await?;
+                }
+            }
+        }
+        Ok(())
+    })
 }
 
 pub async fn entries<S: Store>(store: &S, root: Hash) -> Result<Vec<(Key, Value)>> {

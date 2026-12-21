@@ -135,3 +135,28 @@ fn activity_listing_graph_and_reads() {
         assert_eq!(json["onMain"], true);
     });
 }
+
+#[test]
+fn activity_reads_only_a_sessions_newest_changes() {
+    run(async {
+        let store = MemStore::new();
+        let mut a = Machine::new(&store, "a", 1).await;
+        let total = ui::SESSION_CHANGES as u64 + 7;
+        for i in 0..total {
+            a.edit(&store, 10 + i, &format!("take-{i:03}.wav"), b"x", None)
+                .await;
+        }
+        merge::merge(&store).await.unwrap();
+        let (main, _, _) = main(&store).await;
+
+        let sessions = ui::activity(&store, main, 10, ui::Deleted::Hide)
+            .await
+            .unwrap();
+        let session = &sessions[0];
+        assert_eq!(session.change_count, total as u32);
+        assert_eq!(session.earlier, 7);
+        let paths: Vec<_> = session.changes.iter().map(|c| c.path.as_str()).collect();
+        let newest: Vec<_> = (7..total).map(|i| format!("take-{i:03}.wav")).collect();
+        assert_eq!(paths, newest);
+    });
+}

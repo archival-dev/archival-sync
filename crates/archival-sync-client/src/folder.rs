@@ -2,10 +2,10 @@
 //! read from the local store.
 
 use crate::{
-    locations::StoredLocations, remote, scan, Client, Credentials, Options, Remote, Result,
-    Summary, STATE_DIR,
+    kept::KeptNodes, locations::StoredLocations, remote, scan, Client, Credentials, Options,
+    Remote, Result, Summary, STATE_DIR,
 };
-use archival_sync::{store::get_ref, ui, Hash, RefName, RevId, Store};
+use archival_sync::{graph::History, store::get_ref, ui, Hash, RefName, RevId, Store};
 use notify::{RecursiveMode, Watcher};
 use std::{
     collections::BTreeMap,
@@ -39,6 +39,7 @@ pub struct Folder {
     /// Held by whatever is syncing or changing the folder.
     turn: Mutex<()>,
     nudged: Notify,
+    history: History<KeptNodes>,
 }
 
 impl Folder {
@@ -52,10 +53,12 @@ impl Folder {
             )?)),
             Options::default(),
         )?;
+        let history = History::new(KeptNodes::open(&root.join(STATE_DIR).join("history.db"))?);
         Ok(Self {
             client,
             turn: Mutex::new(()),
             nudged: Notify::new(),
+            history,
         })
     }
 
@@ -182,28 +185,54 @@ impl Folder {
             },
         };
         if commit.is_none() {
-            let dir = (listing.path.split('/').filter(|name| !name.is_empty()))
-                .fold(self.client.root().to_path_buf(), |dir, name| dir.join(name));
-            for (name, size) in scan::children(&dir)? {
-                if listing.entries.iter().any(|entry| entry.name == name) {
+            for mut entry in self.disk_entries(&listing.path)? {
+                if listing
+                    .entries
+                    .iter()
+                    .any(|listed| listed.name == entry.name)
+                {
                     continue;
                 }
-                let path = match listing.path.as_str() {
-                    "" => name.clone(),
-                    folder => format!("{folder}/{name}"),
-                };
-                listing.entries.push(ui::ListingEntry {
-                    name,
-                    path,
-                    size,
-                    deleted: false,
-                    syncing: true,
-                });
+                entry.syncing = true;
+                listing.entries.push(entry);
             }
-            (listing.entries)
-                .sort_by(|a, b| (a.size.is_some(), &a.name).cmp(&(b.size.is_some(), &b.name)));
+            sort(&mut listing.entries);
         }
         Ok(listing)
+    }
+
+    /// What is in the folder on disk at `path`, listed as of main without reading main's tree.
+    pub async fn on_disk(&self, path: &str) -> Result<ui::Listing> {
+        let path = path.trim_matches('/');
+        let mut entries = self.disk_entries(path)?;
+        sort(&mut entries);
+        Ok(ui::Listing {
+            commit: self
+                .main()
+                .await?
+                .map(|main| main.to_hex())
+                .unwrap_or_default(),
+            path: path.to_string(),
+            entries,
+        })
+    }
+
+    fn disk_entries(&self, path: &str) -> Result<Vec<ui::ListingEntry>> {
+        let dir = (path.split('/').filter(|name| !name.is_empty()))
+            .fold(self.client.root().to_path_buf(), |dir, name| dir.join(name));
+        let entries = scan::children(&dir)?
+            .into_iter()
+            .map(|(name, size)| ui::ListingEntry {
+                path: match path {
+                    "" => name.clone(),
+                    folder => format!("{folder}/{name}"),
+                },
+                name,
+                size,
+                deleted: false,
+                syncing: false,
+            });
+        Ok(entries.collect())
     }
 
     /// How far the running sync has got.
@@ -213,7 +242,10 @@ impl Folder {
 
     pub async fn graph(&self, path: &str, deleted: ui::Deleted) -> Result<ui::Graph> {
         match self.main().await? {
-            Some(main) => Ok(ui::graph(self.client.local(), main, path, deleted).await?),
+            Some(main) => {
+                let local = self.client.local();
+                Ok(ui::kept_graph(local, &self.history, main, path, deleted).await?)
+            }
             None => Ok(ui::Graph {
                 path: path.to_string(),
                 folder: true,
@@ -275,6 +307,11 @@ impl Folder {
         let _turn = self.turn.lock().await;
         self.client.return_to_main(path).await
     }
+}
+
+/// Folders first, then files, each by name.
+fn sort(entries: &mut [ui::ListingEntry]) {
+    entries.sort_by(|a, b| (a.size.is_some(), &a.name).cmp(&(b.size.is_some(), &b.name)));
 }
 
 fn watch_failed(error: notify::Error) -> crate::Error {

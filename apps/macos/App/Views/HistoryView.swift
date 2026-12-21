@@ -41,7 +41,7 @@ struct HistoryView: View {
                         }
                     }
                 } else {
-                    Spacer()
+                    Loading(title: Copy.graphLoading, systemImage: "arrow.triangle.branch")
                 }
             }
             .inspector(isPresented: Binding {

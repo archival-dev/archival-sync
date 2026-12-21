@@ -1,10 +1,18 @@
 mod common;
 
 use archival_sync::ui::Kind;
-use archival_sync_app::{App, At, Confirmation, Connection, Event, FileStatus, NoticeKind, Route};
+use archival_sync_app::{
+    Answer, App, At, Confirmation, Connection, Event, FileStatus, Host, Key, NoticeKind, Route,
+    Save, State,
+};
 use archival_sync_client::{init, set_remote, Client, Credentials, Identity, Options, Remote};
 use common::{chosen, eventually, Desk, Kept, Told};
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 struct NoCredentials;
 
@@ -422,4 +430,78 @@ async fn a_file_or_folder_is_deleted_with_its_history_from_the_browser() {
     app.send(Event::Confirm).await;
     assert_eq!(app.state().notice, None);
     assert!(!studio.join("song/mix.bin").exists());
+}
+
+/// Records every state drawn.
+struct Drawing {
+    desk: Desk,
+    drawn: Arc<Mutex<Vec<State>>>,
+}
+
+#[async_trait::async_trait]
+impl Host for Drawing {
+    fn render(&self, state: &State) {
+        self.drawn.lock().unwrap().push(state.clone());
+    }
+
+    fn recall(&self, key: Key) -> Option<String> {
+        self.desk.recall(key)
+    }
+
+    fn remember(&self, key: Key, value: Option<&str>) {
+        self.desk.remember(key, value)
+    }
+
+    async fn save(&self, name: &str) -> Answer<Option<Box<dyn Save>>> {
+        self.desk.save(name).await
+    }
+
+    async fn choose_folder(&self) -> Option<String> {
+        self.desk.choose_folder().await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_shown_again_draws_what_it_last_listed_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, studio) = (dir.path().join("remote"), dir.path().join("studio"));
+    member(&studio, &remote, "studio");
+    fs::create_dir_all(studio.join("song")).unwrap();
+    fs::write(studio.join("song/mix.bin"), vec![7u8; 1000]).unwrap();
+    fs::write(studio.join("notes.txt"), b"notes").unwrap();
+    let drawn = Arc::new(Mutex::new(Vec::new()));
+    let app = App::new(Drawing {
+        desk: Desk {
+            folder: chosen(&studio),
+            downloads: dir.path().to_path_buf(),
+            kept: Kept::default(),
+            told: Told::default(),
+        },
+        drawn: drawn.clone(),
+    });
+    app.start().await;
+    app.send(Event::ChooseFolder).await;
+    app.send(Event::OpenFolder).await;
+    let browse = |path: &str| {
+        Event::Navigate(Route::Browser {
+            commit: None,
+            path: path.into(),
+        })
+    };
+    app.send(browse("")).await;
+    app.send(browse("song")).await;
+    assert_eq!(app.state().listing.map(|l| l.path).as_deref(), Some("song"));
+
+    drawn.lock().unwrap().clear();
+    app.send(browse("")).await;
+    let drawn = drawn.lock().unwrap();
+    let first = drawn
+        .iter()
+        .find(|state| matches!(&state.route, Route::Browser { path, .. } if path.is_empty()))
+        .unwrap();
+    let listed = first.listing.as_ref().unwrap();
+    assert_eq!(listed.path, "");
+    assert!(listed.entries.iter().any(|entry| entry.name == "notes.txt"));
+    assert!(first.loading);
+    assert!(!app.state().loading);
 }

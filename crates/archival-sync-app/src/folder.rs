@@ -569,7 +569,7 @@ impl<H: Host> App<H> {
             (Source::Folder(kept.folder.clone()), kept.identity.clone())
         };
         let source = Arc::new(source);
-        *self.source.lock().unwrap() = Some(source.clone());
+        self.set_source(Some(source.clone()));
         let path = shown(path);
         self.update(|state| {
             state.heads = None;
@@ -641,7 +641,7 @@ impl<H: Host> App<H> {
             }
             return;
         }
-        *self.source.lock().unwrap() = None;
+        self.set_source(None);
         self.update(|state| {
             state.connection = Connection::None;
             state.name = None;

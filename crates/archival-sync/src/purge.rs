@@ -8,7 +8,7 @@
 
 use crate::{
     blob::BlobNode,
-    commit::{Change, Commit, CommitKind},
+    commit::{Change, Commit, CommitKind, RevId},
     index::{Index, RevRecord},
     merge::{self, Author},
     store::{get_ref, get_verified, put_obj},
@@ -142,6 +142,13 @@ impl Purges {
         self.purges.is_empty()
     }
 
+    /// The purges' ids, in order.
+    pub fn ids(&self) -> Vec<Hash> {
+        let mut ids: Vec<Hash> = self.purges.iter().map(|(id, _)| *id).collect();
+        ids.sort();
+        ids
+    }
+
     /// Whether the revision of `path` recorded at `hlc` lost its content.
     pub fn hides(&self, path: &str, hlc: Hlc) -> bool {
         self.purges.iter().any(|(_, p)| p.hides(path, hlc))
@@ -154,19 +161,33 @@ impl Purges {
         index: &Index,
         record: &RevRecord,
     ) -> Result<bool> {
-        if self.hides(&record.path, record.hlc) {
-            return Ok(true);
-        }
-        let (None, Some(base)) = (&record.entry, record.base) else {
-            return Ok(false);
+        let base = match self.deciding_base(record) {
+            Some(base) => index.revision(store, &record.path, base).await?,
+            None => None,
         };
-        if !self.purges.iter().any(|(_, p)| p.covers(&record.path)) {
-            return Ok(false);
-        }
-        Ok(index
-            .revision(store, &record.path, base)
-            .await?
-            .is_some_and(|base| self.hides(&base.path, base.hlc)))
+        Ok(self.hides_on(record, base.as_ref()))
+    }
+
+    /// [`Purges::hides_record`], given every revision of the record's path.
+    pub fn hides_among(&self, record: &RevRecord, revisions: &[RevRecord]) -> bool {
+        let base =
+            (self.deciding_base(record)).and_then(|base| revisions.iter().find(|r| r.rev == base));
+        self.hides_on(record, base)
+    }
+
+    /// The revision a deletion was made on, where whether that lost its content decides whether
+    /// the deletion is hidden.
+    fn deciding_base(&self, record: &RevRecord) -> Option<RevId> {
+        let (None, Some(base)) = (&record.entry, record.base) else {
+            return None;
+        };
+        let covered = self.purges.iter().any(|(_, p)| p.covers(&record.path));
+        (covered && !self.hides(&record.path, record.hlc)).then_some(base)
+    }
+
+    fn hides_on(&self, record: &RevRecord, base: Option<&RevRecord>) -> bool {
+        self.hides(&record.path, record.hlc)
+            || base.is_some_and(|base| self.hides(&base.path, base.hlc))
     }
 
     /// Whether the folder at `path`, as of `hlc`, is one a purge deleted or lies within one.

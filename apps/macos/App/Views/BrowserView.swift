@@ -40,7 +40,7 @@ struct BrowserView: View {
                             .listStyle(.inset)
                         }
                     } else {
-                        Color.clear
+                        Loading(title: Copy.browserLoading, systemImage: "folder")
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,9 +70,7 @@ struct BrowserView: View {
                 Badge(Copy.browserPurged, .red)
             }
             if entry.syncing {
-                Label(Copy.browserSyncing, systemImage: "arrow.triangle.2.circlepath")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                SyncingLabel(entry: entry)
             }
             if let size = entry.size {
                 Text(Format.bytes(size))
@@ -86,5 +84,39 @@ struct BrowserView: View {
                 }
             }
         }
+    }
+}
+
+/// How a file or folder that has not all reached main yet is getting there.
+private struct SyncingLabel: View {
+    @Environment(Model.self) private var model
+    let entry: ListingEntry
+
+    var body: some View {
+        let synced = model.state.folder?.synced
+        let progress = synced?.syncing == true ? synced?.progress : nil
+        Group {
+            if let progress, let path = progress.path, holds(path) {
+                Label {
+                    Text(progress.title)
+                } icon: {
+                    ProgressView().controlSize(.mini)
+                }
+            } else if synced?.syncing == true {
+                Label {
+                    Text(Copy.browserSyncing)
+                } icon: {
+                    ProgressView().controlSize(.mini)
+                }
+            } else {
+                Label(Copy.browserSyncing, systemImage: "arrow.triangle.2.circlepath")
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    private func holds(_ path: String) -> Bool {
+        path == entry.path || (entry.size == nil && path.hasPrefix(entry.path + "/"))
     }
 }

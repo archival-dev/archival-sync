@@ -184,7 +184,7 @@ impl<H: Host> App<H> {
         });
         match source.heads().await {
             Ok(heads) => {
-                *self.source.lock().unwrap() = Some(source);
+                self.set_source(Some(source));
                 self.update(|state| {
                     state.connection = Connection::Connected;
                     state.heads = Some(heads);

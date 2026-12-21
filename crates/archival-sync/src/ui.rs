@@ -3,7 +3,7 @@
 use crate::{
     blob,
     commit::{Commit, CommitKind, SessionId},
-    graph,
+    graph::{self, History, Nodes},
     index::{Index, RevRecord},
     purge::Purges,
     store::get_ref,
@@ -49,9 +49,16 @@ pub struct Session {
     pub first_ms: u64,
     pub last_ms: u64,
     pub new_bytes: u64,
-    /// Oldest first.
+    /// How many changes the session made.
+    pub change_count: u32,
+    /// The newest [`SESSION_CHANGES`] of them, oldest first.
     pub changes: Vec<Change>,
+    /// How many of its changes are older than those in `changes`.
+    pub earlier: u32,
 }
+
+/// How many of a session's changes [`activity`] reads.
+pub const SESSION_CHANGES: usize = 25;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(typescript_type_def::TypeDef))]
@@ -221,7 +228,11 @@ pub async fn activity<S: Store>(
     let mut out = Vec::with_capacity(sessions.len());
     for (id, record) in sessions {
         let mut changes: Vec<Change> = Vec::new();
-        for record in index.session_changes(store, id).await? {
+        let latest = index
+            .latest_session_changes(store, id, SESSION_CHANGES)
+            .await?;
+        let earlier = record.changes.saturating_sub(latest.len() as u32);
+        for record in latest {
             let hidden = purges.hides_record(store, &index, &record).await?;
             if !(hidden && deleted == Deleted::Hide) {
                 changes.push(change(record, hidden));
@@ -237,7 +248,9 @@ pub async fn activity<S: Store>(
             first_ms: record.first.ms,
             last_ms: record.last.ms,
             new_bytes: record.new_bytes,
+            change_count: record.changes,
             changes,
+            earlier,
         });
     }
     Ok(out)
@@ -309,7 +322,25 @@ pub async fn list<S: Store>(
 pub async fn graph<S: Store>(store: &S, main: Hash, path: &str, deleted: Deleted) -> Result<Graph> {
     let purges = Purges::load(store).await?;
     let laid_out = graph::graph(store, main, path, &purges, deleted == Deleted::Hide).await?;
-    Ok(Graph {
+    Ok(graph_shown(path, laid_out))
+}
+
+/// [`graph`], with a folder's graph drawn from the counts `history` keeps.
+pub async fn kept_graph<S: Store, N: Nodes>(
+    store: &S,
+    history: &History<N>,
+    main: Hash,
+    path: &str,
+    deleted: Deleted,
+) -> Result<Graph> {
+    let purges = Purges::load(store).await?;
+    let hide = deleted == Deleted::Hide;
+    let laid_out = history.graph(store, main, path, &purges, hide).await?;
+    Ok(graph_shown(path, laid_out))
+}
+
+fn graph_shown(path: &str, laid_out: graph::Graph) -> Graph {
+    Graph {
         path: path.trim_matches('/').to_string(),
         folder: laid_out.folder,
         lanes: laid_out.lanes,
@@ -336,7 +367,7 @@ pub async fn graph<S: Store>(store: &S, main: Hash, path: &str, deleted: Deleted
                 deleted: node.deleted,
             })
             .collect(),
-    })
+    }
 }
 
 /// Bytes `range` of a file revision.

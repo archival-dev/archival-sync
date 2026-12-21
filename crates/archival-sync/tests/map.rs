@@ -131,6 +131,15 @@ fn range_prefix_and_diff() {
         assert_eq!(under_a.len(), 700);
         assert!(under_a.iter().all(|(k, _)| k.starts_with(b"a/")));
 
+        for (dir, n) in [("a/", 5), ("ab/", 700), ("ab/", 900), ("b/", 1), ("c/", 3)] {
+            let last = map::last(&store, root, dir.as_bytes(), n).await.unwrap();
+            let under: Vec<_> = (model.iter())
+                .filter(|(k, _)| k.starts_with(dir.as_bytes()))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            assert_eq!(last, under[under.len().saturating_sub(n)..], "{dir} {n}");
+        }
+
         let ranged = map::range(&store, root, b"ab/0100", Some(b"ab/0200"))
             .await
             .unwrap();

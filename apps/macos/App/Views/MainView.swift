@@ -51,10 +51,10 @@ private struct FolderView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) { Banners() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let synced = state.folder?.synced, synced.syncing, let progress = synced.progress {
+                if let synced = state.folder?.synced, synced.syncing {
                     VStack(spacing: 0) {
                         Divider()
-                        SyncProgressView(progress: progress)
+                        SyncProgressView(progress: synced.progress)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                     }
@@ -63,14 +63,9 @@ private struct FolderView: View {
             }
         }
         .navigationTitle(state.name ?? Copy.appName)
-        .navigationSubtitle(state.folder?.synced.text ?? "")
+        .navigationSubtitle(state.folder?.synced.subtitle ?? "")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if let progress = state.working?.progress {
-                    ProgressView(value: progress).frame(width: 90)
-                } else if state.loading || state.working != nil {
-                    ProgressView().controlSize(.small)
-                }
                 if let synced = state.folder?.synced, synced.failed {
                     SyncProblem(synced: synced)
                 }
@@ -83,6 +78,7 @@ private struct FolderView: View {
                 }
             }
         }
+        .busy(state)
     }
 
     private var showDeleted: Binding<Bool> {
@@ -108,6 +104,42 @@ private struct FolderView: View {
             case nil: break
             }
         }
+    }
+}
+
+/// A screen being read or a change being made, outside the controls' glass so they stay put.
+private struct Busy: ViewModifier {
+    let state: AppState
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.toolbar {
+                ToolbarItem(placement: .primaryAction) { indicator }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .primaryAction) { indicator }
+            }
+        }
+    }
+
+    @ViewBuilder private var indicator: some View {
+        if let progress = state.working?.progress {
+            ProgressView(value: progress)
+                .frame(width: 90)
+                .padding(.horizontal, 8)
+        } else if state.loading || state.working != nil {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 28, height: 28)
+        }
+    }
+}
+
+private extension View {
+    func busy(_ state: AppState) -> some View {
+        modifier(Busy(state: state))
     }
 }
 

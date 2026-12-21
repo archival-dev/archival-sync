@@ -75,8 +75,8 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(3)
                         }
-                        if summary.synced.syncing, let progress = summary.synced.progress {
-                            SyncProgressView(progress: progress).padding(.top, 2)
+                        if summary.synced.syncing {
+                            SyncProgressView(progress: summary.synced.progress).padding(.top, 2)
                         }
                         if summary.replaced > 0 {
                             Text(Copy.settingsFoldersReplaced(count: String(summary.replaced)))

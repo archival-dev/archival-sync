@@ -39,7 +39,7 @@ impl Activity {
     }
 
     fn session(&self, session: &Session) -> adw::PreferencesGroup {
-        let count = session.changes.len().to_string();
+        let count = session.change_count.to_string();
         let summary = [
             format::span(session.first_ms, session.last_ms),
             tv("activity.session.changes", &[("count", &count)]),
@@ -87,6 +87,18 @@ impl Activity {
                     node: Some(rev.clone()),
                 });
             });
+            group.add(&row);
+        }
+        if session.earlier > 0 {
+            let earlier = tv(
+                "activity.session.earlier",
+                &[("count", &session.earlier.to_string())],
+            );
+            let row = adw::ActionRow::builder()
+                .use_markup(false)
+                .title(&earlier)
+                .build();
+            row.add_css_class("dim-label");
             group.add(&row);
         }
         group

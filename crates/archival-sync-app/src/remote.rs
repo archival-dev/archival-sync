@@ -3,6 +3,7 @@
 use crate::{event::At, host::Answer, platform, text};
 use archival_sync::{
     cache::Cached,
+    graph::{History, MemNodes},
     merge::{self, Author},
     purge, ui, Hash, Hlc, SessionId, Store,
 };
@@ -25,6 +26,7 @@ pub(crate) struct Remote {
     machine: String,
     user: String,
     session: SessionId,
+    history: History<MemNodes>,
 }
 
 fn random() -> u128 {
@@ -57,6 +59,7 @@ impl Remote {
             machine,
             user,
             session: session_id(),
+            history: History::new(MemNodes::default()),
         }
     }
 
@@ -125,7 +128,7 @@ impl Remote {
 
     pub(crate) async fn graph(&self, path: &str, deleted: ui::Deleted) -> Answer<ui::Graph> {
         match self.main() {
-            Some(main) => ui::graph(&self.store, main, path, deleted)
+            Some(main) => ui::kept_graph(&self.store, &self.history, main, path, deleted)
                 .await
                 .map_err(text),
             None => Ok(ui::Graph {

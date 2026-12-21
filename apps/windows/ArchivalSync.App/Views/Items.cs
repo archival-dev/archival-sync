@@ -15,7 +15,7 @@ public sealed class SessionItem(Session session) : ActivityItem
     public string Machine { get; } = session.Machine;
     public string User { get; } = session.User;
     public string When { get; } = Format.Span(session.FirstMs, session.LastMs);
-    public string Count { get; } = Copy.T("activity.session.changes", ("count", session.Changes.Length));
+    public string Count { get; } = Copy.T("activity.session.changes", ("count", session.ChangeCount));
     public string Added { get; } = Copy.T("activity.session.added", ("size", Format.Bytes(session.NewBytes)));
 }
 

@@ -17,6 +17,7 @@ mod host;
 mod platform;
 #[cfg(all(feature = "cloud", not(feature = "folder")))]
 mod remote;
+mod screens;
 mod source;
 mod state;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
@@ -32,10 +33,14 @@ pub use state::*;
 uniffi::setup_scaffolding!();
 
 use archival_sync::ui;
+use screens::{Read, Screen, Screens};
 use source::Source;
 use std::{
     fmt::Display,
-    sync::{Arc, Mutex, Weak},
+    sync::{
+        atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst},
+        Arc, Mutex, Weak,
+    },
 };
 
 const SESSIONS_SHOWN: usize = 100;
@@ -77,6 +82,12 @@ pub struct App<H: Host> {
     host: Arc<H>,
     state: Mutex<State>,
     source: Mutex<Option<Arc<Source>>>,
+    /// What the source's screens last read.
+    screens: Mutex<Screens>,
+    /// Numbers each load, so a slower load cannot replace what a later one read.
+    loads: AtomicU64,
+    /// Loads still reading their screen.
+    reading: AtomicUsize,
     #[cfg_attr(not(feature = "folder"), allow(dead_code))]
     this: Weak<Self>,
     #[cfg(feature = "folder")]
@@ -92,6 +103,9 @@ impl<H: Host> App<H> {
             host: Arc::new(host),
             state: Mutex::default(),
             source: Mutex::default(),
+            screens: Mutex::default(),
+            loads: AtomicU64::default(),
+            reading: AtomicUsize::default(),
             this: this.clone(),
             #[cfg(feature = "folder")]
             folders: Mutex::default(),
@@ -116,7 +130,11 @@ impl<H: Host> App<H> {
     pub async fn send(&self, event: Event) {
         match event {
             Event::Navigate(route) => {
-                self.update(|state| state.route = route);
+                self.update(|state| {
+                    state.route = route;
+                    self.show_kept(state);
+                    state.loading |= self.source().is_some();
+                });
                 #[cfg(all(feature = "cloud", not(feature = "folder")))]
                 self.load_billing().await;
                 self.load().await;
@@ -152,6 +170,8 @@ impl<H: Host> App<H> {
                     let on = on && state.owner;
                     changed = state.show_deleted != on;
                     state.show_deleted = on;
+                    self.show_kept(state);
+                    state.loading |= changed && self.source().is_some();
                 });
                 if changed {
                     self.load().await;
@@ -198,6 +218,67 @@ impl<H: Host> App<H> {
         self.source.lock().unwrap().clone()
     }
 
+    fn set_source(&self, source: Option<Arc<Source>>) {
+        *self.source.lock().unwrap() = source;
+        self.screens.lock().unwrap().clear();
+    }
+
+    fn is_source(&self, source: &Arc<Source>) -> bool {
+        self.source()
+            .is_some_and(|current| Arc::ptr_eq(&current, source))
+    }
+
+    /// Shows what the screen in `state` last read, if it has been read.
+    fn show_kept(&self, state: &mut State) {
+        let Some(screen) = Screen::of(&state.route) else {
+            return;
+        };
+        let kept = self
+            .screens
+            .lock()
+            .unwrap()
+            .get(&screen, state.show_deleted);
+        if let Some(read) = kept {
+            read.show(state);
+        }
+    }
+
+    /// Keeps what a load read, and shows it if its screen is still the one shown.
+    fn show_read(
+        &self,
+        source: &Arc<Source>,
+        screen: Screen,
+        show_deleted: bool,
+        load: u64,
+        read: Read,
+    ) {
+        if !self.is_source(source) {
+            return;
+        }
+        let kept =
+            (self.screens.lock().unwrap()).keep(screen.clone(), show_deleted, load, read.clone());
+        if !kept {
+            return;
+        }
+        self.update(|state| {
+            let shown = Screen::of(&state.route).as_ref() == Some(&screen);
+            if shown && state.show_deleted == show_deleted && self.is_source(source) {
+                read.show(state);
+            }
+        });
+    }
+
+    fn read_started(&self, started: bool) {
+        self.update(|state| {
+            let before = if started {
+                self.reading.fetch_add(1, SeqCst)
+            } else {
+                self.reading.fetch_sub(1, SeqCst)
+            };
+            state.loading = if started { true } else { before > 1 };
+        });
+    }
+
     fn fail(&self, kind: NoticeKind, error: impl Display) {
         let detail = text(error);
         self.update(|state| state.notice = Some(Notice { kind, detail }));
@@ -230,61 +311,109 @@ impl<H: Host> App<H> {
         }
     }
 
-    /// Reads what the current screen shows.
+    /// Reads what the current screen shows, which shows what it last read meanwhile.
     async fn load(&self) {
+        while self.read_screen().await {}
+    }
+
+    /// Reads the current screen, then whether this person owns the folder; `true` where it must be
+    /// read again because they do not, and it showed deleted files.
+    async fn read_screen(&self) -> bool {
         let Some(source) = self.source() else {
-            return;
+            return false;
         };
-        let route = self.state.lock().unwrap().route.clone();
-        self.update(|state| state.loading = true);
-        let loaded: Answer<()> = async {
+        let (route, show_deleted) = {
+            let state = self.state.lock().unwrap();
+            (state.route.clone(), state.show_deleted)
+        };
+        let deleted = if show_deleted {
+            ui::Deleted::Show
+        } else {
+            ui::Deleted::Hide
+        };
+        let load = self.loads.fetch_add(1, SeqCst);
+        self.read_started(true);
+        let read: Answer<Option<Read>> = async {
             let pins = source.pins()?;
-            let known = self.state.lock().unwrap().owner;
-            let owner = source.owner().await.unwrap_or(known);
-            let mut deleted = ui::Deleted::Hide;
-            self.update(|state| {
-                state.owner = owner;
-                state.show_deleted &= owner;
-                if state.show_deleted {
-                    deleted = ui::Deleted::Show;
-                }
-            });
-            match &route {
-                Route::Activity => {
-                    let sessions = source.activity(SESSIONS_SHOWN, deleted).await?;
-                    self.update(|state| state.sessions = Some(sessions));
-                }
+            self.update(|state| state.pins = pins);
+            Ok(match &route {
+                Route::Activity => Some(Read::Sessions(
+                    source.activity(SESSIONS_SHOWN, deleted).await?,
+                )),
                 Route::Browser { commit, path } => {
+                    #[cfg(feature = "folder")]
+                    if commit.is_none() {
+                        self.show_on_disk(&source, &route, show_deleted, load, path)
+                            .await;
+                    }
                     #[allow(unused_mut)]
                     let mut listing = source.list(commit.as_deref(), path, deleted).await?;
                     #[cfg(feature = "folder")]
                     if commit.is_none() {
                         self.mark_syncing(&mut listing);
                     }
-                    self.update(|state| state.listing = Some(listing));
+                    Some(Read::Listing(listing))
                 }
-                Route::Graph { path, .. } => {
-                    let graph = source.graph(path, deleted).await?;
-                    self.update(|state| state.graph = Some(graph));
-                }
+                Route::Graph { path, .. } => Some(Read::Graph(source.graph(path, deleted).await?)),
                 Route::Members => {
                     #[cfg(all(feature = "cloud", not(feature = "folder")))]
                     self.load_members().await?;
+                    None
                 }
                 Route::Settings => {
                     #[cfg(all(feature = "cloud", feature = "folder"))]
                     self.load_folder_billing().await?;
+                    None
                 }
-                Route::Usage | Route::Invoices | Route::Setup => {}
-            }
-            self.update(|state| state.pins = pins);
-            Ok(())
+                Route::Usage | Route::Invoices | Route::Setup => None,
+            })
         }
         .await;
-        if let Err(error) = loaded {
-            self.fail(NoticeKind::LoadFailed, error);
+        match read {
+            Ok(Some(read)) => {
+                if let Some(screen) = Screen::of(&route) {
+                    self.show_read(&source, screen, show_deleted, load, read);
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.fail(NoticeKind::LoadFailed, error),
         }
-        self.update(|state| state.loading = false);
+        self.read_started(false);
+        let Ok(owner) = source.owner().await else {
+            return false;
+        };
+        if !self.is_source(&source) {
+            return false;
+        }
+        let mut lost = false;
+        self.update(|state| {
+            lost = state.show_deleted && !owner;
+            state.owner = owner;
+            state.show_deleted &= owner;
+        });
+        lost
+    }
+
+    /// Shows a synced folder's files on disk while main is read, if nothing was read there yet.
+    #[cfg(feature = "folder")]
+    async fn show_on_disk(
+        &self,
+        source: &Arc<Source>,
+        route: &Route,
+        show_deleted: bool,
+        load: u64,
+        path: &str,
+    ) {
+        let Some(screen) = Screen::of(route) else {
+            return;
+        };
+        if self.screens.lock().unwrap().has(&screen, show_deleted) {
+            return;
+        }
+        if let Ok(mut listing) = source.on_disk(path).await {
+            self.mark_syncing(&mut listing);
+            self.show_read(source, screen, show_deleted, load, Read::Listing(listing));
+        }
     }
 
     /// Closes the folder opened from the hosted service; a synced folder stays connected.
@@ -292,7 +421,7 @@ impl<H: Host> App<H> {
         if cfg!(feature = "folder") {
             return;
         }
-        *self.source.lock().unwrap() = None;
+        self.set_source(None);
         self.update(|state| {
             state.connection = Connection::None;
             state.name = None;

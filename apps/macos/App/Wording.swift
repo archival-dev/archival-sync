@@ -43,6 +43,12 @@ extension Synced {
         return atMs.map { Copy.navSynced(time: Format.time($0)) }
     }
 
+    /// `text`, with how far a running sync has got.
+    var subtitle: String? {
+        guard syncing, let progress, let fraction = progress.fraction else { return text }
+        return "\(progress.title) \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+    }
+
     /// The last sync failed, even if another is now running.
     var failed: Bool { removed || error != nil }
 
